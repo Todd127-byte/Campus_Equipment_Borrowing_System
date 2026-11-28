@@ -75,7 +75,7 @@ public sealed class InMemoryBorrowingRepository : IBorrowingRepository
             var index = _borrowings.FindIndex(existing => existing.Id == borrowing.Id);
             if (index < 0)
             {
-                throw new InvalidOperationException("Borrowing record was not found.");
+                throw new ResourceNotFoundException("Borrowing record was not found.");
             }
 
             _borrowings[index] = borrowing;
@@ -97,30 +97,30 @@ public sealed class InMemoryBorrowingRepository : IBorrowingRepository
         {
             if (equipmentIds.Count == 0 || equipmentIds.Distinct().Count() != equipmentIds.Count)
             {
-                throw new InvalidOperationException("Select one or more distinct equipment items.");
+                throw new RequestValidationException("Select one or more distinct equipment items.");
             }
 
             var student = await _studentRepository.GetByIdAsync(studentId, cancellationToken)
-                ?? throw new InvalidOperationException("Student does not exist.");
+                ?? throw new ResourceNotFoundException("Student does not exist.");
             if (!student.IsAllowedToBorrow)
             {
-                throw new InvalidOperationException("Student is not allowed to borrow equipment.");
+                throw new BusinessRuleConflictException("Student is not allowed to borrow equipment.");
             }
 
             if (_borrowings.Count(item => item.StudentId == studentId && item.Status == BorrowingStatus.Active) + equipmentIds.Count >
                 BorrowingRules.MaximumActiveBorrowings)
             {
-                throw new InvalidOperationException("The student has reached the maximum of three active borrowings.");
+                throw new BusinessRuleConflictException("The student has reached the maximum of three active borrowings.");
             }
 
             var equipmentItems = new List<Equipment>();
             foreach (var equipmentId in equipmentIds.Order())
             {
                 var equipment = await _equipmentRepository.GetByIdAsync(equipmentId, cancellationToken)
-                    ?? throw new InvalidOperationException($"Equipment #{equipmentId} does not exist.");
+                    ?? throw new ResourceNotFoundException($"Equipment #{equipmentId} does not exist.");
                 if (!equipment.IsAvailable)
                 {
-                    throw new InvalidOperationException($"{equipment.Name} is no longer available.");
+                    throw new BusinessRuleConflictException($"{equipment.Name} is no longer available.");
                 }
 
                 equipmentItems.Add(equipment);
@@ -131,7 +131,7 @@ public sealed class InMemoryBorrowingRepository : IBorrowingRepository
             var expected = BorrowingRules.NormalizeLocalCalendarDate(expectedReturnDate);
             if (expected <= checkoutTime)
             {
-                throw new InvalidOperationException("Expected return date must be later than checkout.");
+                throw new RequestValidationException("Expected return date must be later than checkout.");
             }
 
             var records = equipmentItems.Select(item => new Borrowing(
@@ -161,14 +161,14 @@ public sealed class InMemoryBorrowingRepository : IBorrowingRepository
         try
         {
             var borrowing = _borrowings.FirstOrDefault(item => item.Id == borrowingId)
-                ?? throw new InvalidOperationException("Borrowing record was not found.");
+                ?? throw new ResourceNotFoundException("Borrowing record was not found.");
             if (borrowing.Status != BorrowingStatus.Active)
             {
-                throw new InvalidOperationException("Only an active borrowing can be returned.");
+                throw new BusinessRuleConflictException("Only an active borrowing can be returned.");
             }
 
             var equipment = await _equipmentRepository.GetByIdAsync(borrowing.EquipmentId, cancellationToken)
-                ?? throw new InvalidOperationException("The equipment record no longer exists.");
+                ?? throw new ResourceNotFoundException("The equipment record no longer exists.");
             borrowing.MarkAsReturned(actualReturnDate);
             equipment.MarkAsAvailable();
             await _equipmentRepository.UpdateAsync(equipment, cancellationToken);

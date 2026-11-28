@@ -84,7 +84,7 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
     {
         if (equipmentIds.Count == 0 || equipmentIds.Distinct().Count() != equipmentIds.Count)
         {
-            throw new InvalidOperationException("Select one or more distinct equipment items.");
+            throw new RequestValidationException("Select one or more distinct equipment items.");
         }
 
         var equipmentIdsInLockOrder = equipmentIds.Order().ToArray();
@@ -93,7 +93,7 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
         var expectedDateUtc = BorrowingRules.NormalizeLocalCalendarDate(expectedReturnDate);
         if (expectedDateUtc <= checkoutDate)
         {
-            throw new InvalidOperationException("Expected return date must be later than checkout.");
+            throw new RequestValidationException("Expected return date must be later than checkout.");
         }
 
         var borrowings = equipmentIds.Select(equipmentId =>
@@ -106,11 +106,11 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
         try
         {
             var student = await LockStudentAsync(context, studentId, cancellationToken)
-                ?? throw new InvalidOperationException("Student does not exist.");
+                ?? throw new ResourceNotFoundException("Student does not exist.");
 
             if (!student.IsAllowedToBorrow)
             {
-                throw new InvalidOperationException("Student is not allowed to borrow equipment.");
+                throw new BusinessRuleConflictException("Student is not allowed to borrow equipment.");
             }
 
             var activeCount = await context.Borrowings.CountAsync(
@@ -118,17 +118,17 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
                 cancellationToken);
             if (activeCount + equipmentIds.Count > BorrowingRules.MaximumActiveBorrowings)
             {
-                throw new InvalidOperationException("The student has reached the maximum of three active borrowings.");
+                throw new BusinessRuleConflictException("The student has reached the maximum of three active borrowings.");
             }
 
             var lockedEquipment = new List<Equipment>(equipmentIds.Count);
             foreach (var equipmentId in equipmentIdsInLockOrder)
             {
                 var equipment = await LockEquipmentAsync(context, equipmentId, cancellationToken)
-                    ?? throw new InvalidOperationException($"Equipment #{equipmentId} does not exist.");
+                    ?? throw new ResourceNotFoundException($"Equipment #{equipmentId} does not exist.");
                 if (!equipment.IsAvailable)
                 {
-                    throw new InvalidOperationException($"{equipment.Name} is no longer available.");
+                    throw new BusinessRuleConflictException($"{equipment.Name} is no longer available.");
                 }
 
                 lockedEquipment.Add(equipment);
@@ -172,12 +172,12 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
         catch (DbUpdateException exception) when (GetPostgresException(exception) is { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             await TryRollbackAsync(transaction, cancellationToken);
-            throw new InvalidOperationException("One or more selected items were borrowed by another request. Refresh the available equipment list.", exception);
+            throw new BusinessRuleConflictException("One or more selected items were borrowed by another request. Refresh the available equipment list.", exception);
         }
         catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected)
         {
             await TryRollbackAsync(transaction, cancellationToken);
-            throw new InvalidOperationException("A concurrent database update prevented checkout. Refresh and review the current records.", exception);
+            throw new BusinessRuleConflictException("A concurrent database update prevented checkout. Refresh and review the current records.", exception);
         }
         catch
         {
@@ -193,14 +193,14 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
         try
         {
             var borrowing = await LockBorrowingAsync(context, borrowingId, cancellationToken)
-                ?? throw new InvalidOperationException("Borrowing record was not found. Refresh and select an active record.");
+                ?? throw new ResourceNotFoundException("Borrowing record was not found. Refresh and select an active record.");
             if (borrowing.Status != BorrowingStatus.Active)
             {
-                throw new InvalidOperationException("Only an active borrowing can be returned.");
+                throw new BusinessRuleConflictException("Only an active borrowing can be returned.");
             }
 
             var equipment = await LockEquipmentAsync(context, borrowing.EquipmentId, cancellationToken)
-                ?? throw new InvalidOperationException("The equipment record no longer exists.");
+                ?? throw new ResourceNotFoundException("The equipment record no longer exists.");
 
             borrowing.MarkAsReturned(actualReturnDate);
             equipment.MarkAsAvailable();

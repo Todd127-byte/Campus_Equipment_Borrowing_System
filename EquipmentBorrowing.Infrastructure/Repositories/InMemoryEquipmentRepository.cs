@@ -1,4 +1,5 @@
 using EquipmentBorrowing.Application.Interfaces;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Domain;
 
 namespace EquipmentBorrowing.Infrastructure.Repositories;
@@ -33,7 +34,7 @@ public sealed class InMemoryEquipmentRepository : IEquipmentRepository
     {
         if (_equipment.Any(existing => existing.NormalizedIdentifier == equipment.NormalizedIdentifier))
         {
-            throw new InvalidOperationException("That equipment identifier is already registered.");
+            throw new BusinessRuleConflictException("That equipment identifier is already registered.");
         }
 
         equipment.AssignId(_equipment.Count == 0 ? 1 : _equipment.Max(existing => existing.Id) + 1);
@@ -46,12 +47,12 @@ public sealed class InMemoryEquipmentRepository : IEquipmentRepository
         var index = _equipment.FindIndex(existing => existing.Id == equipment.Id);
         if (index < 0)
         {
-            throw new InvalidOperationException("Equipment was not found.");
+            throw new ResourceNotFoundException("Equipment was not found.");
         }
 
         if (_equipment.Any(existing => existing.Id != equipment.Id && existing.NormalizedIdentifier == equipment.NormalizedIdentifier))
         {
-            throw new InvalidOperationException("That equipment identifier belongs to another item.");
+            throw new BusinessRuleConflictException("That equipment identifier belongs to another item.");
         }
 
         _equipment[index] = equipment;

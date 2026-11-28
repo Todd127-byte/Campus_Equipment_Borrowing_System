@@ -17,7 +17,7 @@ public sealed class DatabaseInitializer
         _configuration = configuration;
     }
 
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    public async Task InitializeAsync(CancellationToken cancellationToken = default, bool seedIfEmpty = true)
     {
         if (_configuration is not null)
         {
@@ -33,6 +33,11 @@ public sealed class DatabaseInitializer
         else
         {
             await context.Database.MigrateAsync(cancellationToken);
+        }
+
+        if (!seedIfEmpty)
+        {
+            return;
         }
 
         // Seed only a completely empty database. Existing user data is never reset or overwritten.

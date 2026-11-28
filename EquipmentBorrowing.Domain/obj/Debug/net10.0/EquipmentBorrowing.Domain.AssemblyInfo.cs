@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EquipmentBorrowing.Domain")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0d221890908526e4853ff6f8fd1ab5bb688946de")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+44c7e0a69451a82615a2a8543ece67f1d167de38")]
 [assembly: System.Reflection.AssemblyProductAttribute("EquipmentBorrowing.Domain")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EquipmentBorrowing.Domain")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -1,4 +1,5 @@
 using EquipmentBorrowing.Application.Interfaces;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Domain;
 
 namespace EquipmentBorrowing.Application.Services;
@@ -21,7 +22,7 @@ public sealed class ManageEquipmentService(IEquipmentRepository equipmentReposit
         var normalized = IdentifierNormalizer.Normalize(identifier);
         if (await equipmentRepository.ExistsByNormalizedIdentifierAsync(normalized, cancellationToken: cancellationToken))
         {
-            throw new InvalidOperationException("That equipment identifier is already registered.");
+            throw new BusinessRuleConflictException("That equipment identifier is already registered.");
         }
 
         var equipment = new Equipment(identifier, name, description);
@@ -38,11 +39,11 @@ public sealed class ManageEquipmentService(IEquipmentRepository equipmentReposit
     {
         ValidateRequired(identifier, name);
         var equipment = await equipmentRepository.GetByIdAsync(equipmentId, cancellationToken)
-            ?? throw new InvalidOperationException("Equipment was not found. Refresh the list and try again.");
+            ?? throw new ResourceNotFoundException("Equipment was not found. Refresh the list and try again.");
         var normalized = IdentifierNormalizer.Normalize(identifier);
         if (await equipmentRepository.ExistsByNormalizedIdentifierAsync(normalized, equipmentId, cancellationToken))
         {
-            throw new InvalidOperationException("That equipment identifier belongs to another item.");
+            throw new BusinessRuleConflictException("That equipment identifier belongs to another item.");
         }
 
         equipment.UpdateInformation(identifier, name, description);
@@ -53,7 +54,7 @@ public sealed class ManageEquipmentService(IEquipmentRepository equipmentReposit
     {
         if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(name))
         {
-            throw new InvalidOperationException("Equipment identifier and name are required.");
+            throw new RequestValidationException("Equipment code and name are required.");
         }
     }
 }

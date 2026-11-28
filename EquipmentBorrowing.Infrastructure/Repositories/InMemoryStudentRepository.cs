@@ -1,4 +1,5 @@
 using EquipmentBorrowing.Application.Interfaces;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Domain;
 
 namespace EquipmentBorrowing.Infrastructure.Repositories;
@@ -33,7 +34,7 @@ public sealed class InMemoryStudentRepository : IStudentRepository
     {
         if (_students.Any(existing => existing.NormalizedStudentNumber == student.NormalizedStudentNumber))
         {
-            throw new InvalidOperationException("That institutional student number is already registered.");
+            throw new BusinessRuleConflictException("That institutional student number is already registered.");
         }
 
         student.AssignId(_students.Count == 0 ? 1 : _students.Max(existing => existing.Id) + 1);
@@ -46,12 +47,12 @@ public sealed class InMemoryStudentRepository : IStudentRepository
         var index = _students.FindIndex(existing => existing.Id == student.Id);
         if (index < 0)
         {
-            throw new InvalidOperationException("Student was not found.");
+            throw new ResourceNotFoundException("Student was not found.");
         }
 
         if (_students.Any(existing => existing.Id != student.Id && existing.NormalizedStudentNumber == student.NormalizedStudentNumber))
         {
-            throw new InvalidOperationException("That institutional student number belongs to another student.");
+            throw new BusinessRuleConflictException("That institutional student number belongs to another student.");
         }
 
         _students[index] = student;

@@ -1,4 +1,5 @@
 using EquipmentBorrowing.Application.Interfaces;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Domain;
 using EquipmentBorrowing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,7 @@ public sealed class EfStudentRepository(IDbContextFactory<EquipmentBorrowingDbCo
         }
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {
-            throw new InvalidOperationException("That institutional student number is already registered.", exception);
+            throw new BusinessRuleConflictException("That institutional student number is already registered.", exception);
         }
     }
 
@@ -66,7 +67,7 @@ public sealed class EfStudentRepository(IDbContextFactory<EquipmentBorrowingDbCo
         }
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {
-            throw new InvalidOperationException("That institutional student number belongs to another student.", exception);
+            throw new BusinessRuleConflictException("That institutional student number belongs to another student.", exception);
         }
     }
 

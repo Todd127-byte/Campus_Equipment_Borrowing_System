@@ -1,0 +1,32 @@
+[
+  {
+    "Case": "unknown route",
+    "Status": 404,
+    "Body": "{\"code\":\"not_found\",\"message\":\"The requested route or resource was not found.\"}"
+  },
+  {
+    "Case": "unsupported method",
+    "Status": 405,
+    "Body": "{\"code\":\"method_not_allowed\",\"message\":\"This HTTP method is not supported for the requested route.\"}"
+  },
+  {
+    "Case": "invalid query boolean",
+    "Status": 400,
+    "Body": "{\"code\":\"invalid_query\",\"message\":\"The available query value must be true or false.\"}"
+  },
+  {
+    "Case": "unknown query key",
+    "Status": 400,
+    "Body": "{\"code\":\"invalid_query\",\"message\":\"Unsupported query parameter 'extra'.\"}"
+  },
+  {
+    "Case": "protected availability field",
+    "Status": 400,
+    "Body": "{\"code\":\"invalid_json\",\"message\":\"The request body is not valid JSON for this endpoint.\"}"
+  },
+  {
+    "Case": "database unavailable",
+    "Status": 500,
+    "Body": "{\"code\":\"server_error\",\"message\":\"The server could not complete the request. Try again after checking the service status.\"}"
+  }
+]

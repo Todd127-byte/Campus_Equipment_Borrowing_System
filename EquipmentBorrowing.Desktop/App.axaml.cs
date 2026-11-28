@@ -1,11 +1,7 @@
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using EquipmentBorrowing.Application.Interfaces;
-using EquipmentBorrowing.Application.Services;
 using EquipmentBorrowing.Desktop.ViewModels;
-using EquipmentBorrowing.Infrastructure.Persistence;
-using EquipmentBorrowing.Infrastructure.Repositories;
-using Microsoft.EntityFrameworkCore;
+using EquipmentBorrowing.Desktop.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,23 +26,24 @@ public partial class App : Avalonia.Application
 
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(configuration);
-            services.AddDbContextFactory<EquipmentBorrowingDbContext>(options =>
-                options.UseNpgsql(DatabasePaths.TryGetConnectionString(configuration) ?? string.Empty));
+            var configuredBaseUrl = configuration["Api:BaseUrl"] ?? "http://localhost:5080/";
+            if (!Uri.TryCreate(configuredBaseUrl, UriKind.Absolute, out var baseAddress))
+            {
+                throw new InvalidOperationException("Api:BaseUrl must be an absolute HTTP or HTTPS URL.");
+            }
 
-            services.AddSingleton<IStudentRepository, EfStudentRepository>();
-            services.AddSingleton<IEquipmentRepository, EfEquipmentRepository>();
-            services.AddSingleton<IBorrowingRepository, EfBorrowingRepository>();
-            services.AddSingleton<DatabaseInitializer>();
+            if (baseAddress.Scheme is not ("http" or "https"))
+            {
+                throw new InvalidOperationException("Api:BaseUrl must use HTTP or HTTPS.");
+            }
 
-            services.AddTransient<BorrowEquipmentService>();
-            services.AddTransient<ReturnEquipmentService>();
-            services.AddTransient<GetAllEquipmentService>();
-            services.AddTransient<GetAvailableEquipmentService>();
-            services.AddTransient<GetAllStudentsService>();
-            services.AddTransient<GetActiveBorrowingsService>();
-            services.AddTransient<ManageStudentsService>();
-            services.AddTransient<ManageEquipmentService>();
-            services.AddTransient<BrowseBorrowingsService>();
+            if (!baseAddress.AbsoluteUri.EndsWith("/", StringComparison.Ordinal))
+            {
+                baseAddress = new Uri(baseAddress.AbsoluteUri + "/", UriKind.Absolute);
+            }
+
+            services.AddSingleton(new HttpClient { BaseAddress = baseAddress });
+            services.AddSingleton<EquipmentBorrowingApiClient>();
             services.AddSingleton<MainViewModel>();
 
             _serviceProvider = services.BuildServiceProvider();

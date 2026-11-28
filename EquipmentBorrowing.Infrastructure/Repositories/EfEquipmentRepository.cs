@@ -1,4 +1,5 @@
 using EquipmentBorrowing.Application.Interfaces;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Domain;
 using EquipmentBorrowing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -55,7 +56,7 @@ public sealed class EfEquipmentRepository(IDbContextFactory<EquipmentBorrowingDb
         }
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {
-            throw new InvalidOperationException("That equipment identifier is already registered.", exception);
+            throw new BusinessRuleConflictException("That equipment identifier is already registered.", exception);
         }
     }
 
@@ -74,7 +75,7 @@ public sealed class EfEquipmentRepository(IDbContextFactory<EquipmentBorrowingDb
         }
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {
-            throw new InvalidOperationException("That equipment identifier belongs to another item.", exception);
+            throw new BusinessRuleConflictException("That equipment identifier belongs to another item.", exception);
         }
     }
 

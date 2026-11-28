@@ -1,12 +1,37 @@
 {
   "Version": 1,
-  "WorkspaceRootPath": "C:\\Users\\Ted\\source\\repos\\Equipment_Borrowing_System\\",
-  "Documents": [],
+  "WorkspaceRootPath": "C:\\Users\\Ted\\source\\repos\\Campus_Equipment_Borrowing_System\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{6304CE45-7C6B-6924-B0C7-35173541C8CD}|EquipmentBorrowing.Demo\\EquipmentBorrowing.Demo.csproj|c:\\users\\ted\\source\\repos\\campus_equipment_borrowing_system\\equipmentborrowing.demo\\equipmentborrowing.demo.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{6304CE45-7C6B-6924-B0C7-35173541C8CD}|EquipmentBorrowing.Demo\\EquipmentBorrowing.Demo.csproj|solutionrelative:equipmentborrowing.demo\\equipmentborrowing.demo.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    }
+  ],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
       "VerticalTabListWidth": 256,
-      "DocumentGroups": []
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "EquipmentBorrowing.Demo",
+              "DocumentMoniker": "C:\\Users\\Ted\\source\\repos\\Campus_Equipment_Borrowing_System\\EquipmentBorrowing.Demo\\EquipmentBorrowing.Demo.csproj",
+              "RelativeDocumentMoniker": "EquipmentBorrowing.Demo\\EquipmentBorrowing.Demo.csproj",
+              "ToolTip": "C:\\Users\\Ted\\source\\repos\\Campus_Equipment_Borrowing_System\\EquipmentBorrowing.Demo\\EquipmentBorrowing.Demo.csproj",
+              "RelativeToolTip": "EquipmentBorrowing.Demo\\EquipmentBorrowing.Demo.csproj",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
+              "WhenOpened": "2026-11-24T02:59:59.718Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }

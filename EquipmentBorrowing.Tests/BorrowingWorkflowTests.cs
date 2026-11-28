@@ -25,7 +25,7 @@ public sealed class BorrowingWorkflowTests
         var borrowings = new InMemoryBorrowingRepository(students, equipment);
         var service = new BorrowEquipmentService(students, equipment, borrowings);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowEquipmentAsync(2, 101, FutureDate()));
 
         Assert.Contains("not allowed", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -38,7 +38,7 @@ public sealed class BorrowingWorkflowTests
         var (students, equipment, _, service) = CreateWorkflow();
         (await equipment.GetByIdAsync(102))!.MarkAsBorrowed();
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowEquipmentAsync(1, 102, FutureDate()));
 
         Assert.Contains("not available", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -53,7 +53,7 @@ public sealed class BorrowingWorkflowTests
             await borrowings.AddAsync(new Borrowing(1, 900 + index, DateTime.Today, FutureDate()));
         }
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowEquipmentAsync(1, 101, FutureDate()));
 
         Assert.Contains("maximum", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -64,7 +64,7 @@ public sealed class BorrowingWorkflowTests
     public async Task Checkout_rejects_due_date_that_is_not_after_today()
     {
         var (_, _, _, service) = CreateWorkflow();
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowEquipmentAsync(1, 101, DateTime.Today));
     }
 
@@ -105,9 +105,9 @@ public sealed class BorrowingWorkflowTests
     {
         var (students, equipment, borrowings, service) = CreateWorkflow();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101], FutureDate()));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101, 101], FutureDate()));
 
         Assert.Empty(await borrowings.GetAllAsync());
@@ -120,24 +120,24 @@ public sealed class BorrowingWorkflowTests
         var (students, equipment, borrowings, service) = CreateWorkflow();
         var future = FutureDate();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101, 105], DateTime.Today));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101, 9999], future));
 
         (await equipment.GetByIdAsync(103))!.MarkAsBorrowed();
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101, 103], future));
 
         (await equipment.GetByIdAsync(102))!.MarkAsBorrowed();
         (await equipment.GetByIdAsync(104))!.MarkAsBorrowed();
         await borrowings.AddAsync(new Borrowing(1, 102, DateTime.Today.AddDays(-2), future));
         await borrowings.AddAsync(new Borrowing(1, 104, DateTime.Today.AddDays(-1), future));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101, 105], future));
 
         await new ManageStudentsService(students).SetEligibilityAsync(1, false);
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => service.BorrowMultipleEquipmentAsync(1, [101, 105], future));
 
         Assert.Equal(2, (await borrowings.GetAllAsync()).Count());
@@ -171,7 +171,7 @@ public sealed class BorrowingWorkflowTests
         borrowing.MarkAsReturned();
         await borrowings.AddAsync(borrowing);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => new ReturnEquipmentService(borrowings).ReturnEquipmentAsync(borrowing.Id));
 
         Assert.Contains("Only an active", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -200,11 +200,11 @@ public sealed class BorrowingWorkflowTests
         await service.BorrowEquipmentAsync(1, 101, FutureDate());
         var management = new ManageStudentsService(students);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => management.RegisterAsync(" s-0001 ", "Duplicate name", null));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => management.UpdateAsync(1, "S-0002", "Duplicate number", null));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => management.UpdateAsync(1, "S-0001", "   ", null));
         await management.UpdateAsync(1, "S-1001", "Juan Updated", null);
 
@@ -232,11 +232,11 @@ public sealed class BorrowingWorkflowTests
         Assert.NotNull(item);
         Assert.True(item.IsAvailable);
         Assert.Null(item.Description);
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => studentManagement.RegisterAsync(" ", "Name", null));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => studentManagement.RegisterAsync("S-WHITESPACE", "Name", "   "));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => equipmentManagement.RegisterAsync("EQ-EMPTY", " ", null));
     }
 
@@ -268,9 +268,9 @@ public sealed class BorrowingWorkflowTests
         await service.BorrowEquipmentAsync(1, 101, FutureDate());
         var management = new ManageEquipmentService(equipment);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => management.UpdateAsync(101, "EQ-102", "Duplicate identifier", null));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => management.UpdateAsync(101, "EQ-101", " ", null));
 
         await management.UpdateAsync(101, "EQ-101-NEW", "Board renamed", "Description");

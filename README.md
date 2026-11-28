@@ -1,141 +1,145 @@
-# Campus Equipment Borrowing System
+# Campus Equipment Borrowing System - Lab 5
 
-Activity 4 extends the existing Avalonia application with PostgreSQL persistence, student and equipment management, atomic multi-item checkout, histories, and combined borrowing search/filter/sort. The PostgreSQL application uses the existing Domain/Application/Infrastructure/Desktop separation.
-
-## Requirements and use cases
-
-The requested source PDFs were not found in the workspace or checked document folders. The implementation and use-case documents in this repository follow the requirements pasted with the task; compare them with the official PDFs before submission if they contain additional details.
-
-- [Use case catalog](docs/use-case-catalog.md)
-- [Detailed use case suite](docs/use-case-suite.md)
-- [Use case diagram source](docs/use-case-diagram.puml)
-- [Business-rule traceability](docs/traceability-matrix.md)
-- [Verification report and evidence index](docs/verification-report.md)
-- [A01-A19 acceptance evidence](docs/evidence/acceptance-scenarios.md)
-- [Demonstration guide](docs/demonstration-guide.md)
-- [Project audit and implementation plan](docs/project-audit.md)
-
-Required use cases: UC-01 through UC-09 except deferred UC-10/UC-11, plus UC-12 through UC-16.
-
-## Technology
-
-- .NET 10 and C#
-- Avalonia UI 12 and CommunityToolkit.Mvvm
-- Entity Framework Core 10
-- PostgreSQL through Npgsql Entity Framework Core provider 10.0.3
-- xUnit
-
-## Prerequisites
-
-- .NET 10 SDK
-- PostgreSQL server and a database/user with permission to create tables, indexes, and constraints
-- (Optional) Docker Desktop for the PostgreSQL integration tests
-
-## Configure PostgreSQL
-
-Create a database such as `equipment_borrowing` and a user with access to it. Configure the connection string using one of these local options:
-
-1. Set the `EQUIPMENT_BORROWING_CONNECTION_STRING` environment variable.
-2. Set `ConnectionStrings__EquipmentBorrowing` as an environment variable.
-3. Create `EquipmentBorrowing.Desktop/appsettings.Local.json` from this example. The file is ignored by Git:
-
-```json
-{
-  "ConnectionStrings": {
-    "EquipmentBorrowing": "Host=localhost;Port=5432;Database=equipment_borrowing;Username=<your-user>;Password=<your-password>"
-  }
-}
-```
-
-Do not commit passwords or secrets. The committed `appsettings.json` intentionally has an empty connection string. The environment variable takes precedence over JSON configuration.
-
-In PowerShell, for the current terminal session:
-
-```powershell
-$env:EQUIPMENT_BORROWING_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing;Username=<your-user>;Password=<your-password>"
-```
-
-On the first application start, EF Core applies the PostgreSQL migrations. Sample records are inserted only when the Students, Equipment, and Borrowings tables are all empty. Existing records are not reset. The former SQLite file under `%LOCALAPPDATA%/EquipmentBorrowing/Data` is left untouched and is not automatically copied to PostgreSQL.
-
-## Build and run
-
-From the repository root:
-
-```powershell
-dotnet restore EquipmentBorrowing.slnx
-dotnet build EquipmentBorrowing.slnx
-dotnet run --project EquipmentBorrowing.Desktop
-```
-
-The desktop interface has tabs for Equipment, Students, Checkout & Returns, and Histories & Search. The `EquipmentBorrowing.Demo` console project remains an in-memory Activity 2 demonstration; the Avalonia Desktop project is the PostgreSQL application.
-
-## EF Core migrations
-
-The active PostgreSQL migration and model snapshot are in `EquipmentBorrowing.Infrastructure/Persistence/Migrations/PostgreSql`. The previous SQLite migration source is retained in `Persistence/Migrations` as legacy Activity 3 history and excluded from the active migration assembly. No SQLite-to-PostgreSQL data migration is performed.
-
-Set `EQUIPMENT_BORROWING_CONNECTION_STRING`, restore the local tool, then inspect/apply migrations:
-
-```powershell
-dotnet tool restore
-dotnet tool run dotnet-ef migrations list --project EquipmentBorrowing.Infrastructure --startup-project EquipmentBorrowing.Infrastructure
-dotnet tool run dotnet-ef database update --project EquipmentBorrowing.Infrastructure --startup-project EquipmentBorrowing.Infrastructure
-```
-
-Create a later migration after changing the model:
-
-```powershell
-dotnet tool run dotnet-ef migrations add MigrationName --project EquipmentBorrowing.Infrastructure --startup-project EquipmentBorrowing.Infrastructure --output-dir Persistence/Migrations/PostgreSql
-```
-
-The EF design-time factory requires the environment connection string. Migration scaffolding does not need to connect to PostgreSQL; `database update` does.
+This repository continues the Lab 4 Avalonia equipment borrowing system. Lab 5 adds an independently runnable ASP.NET Core REST API and changes the desktop application to use asynchronous HTTP. The API owns business coordination and PostgreSQL access.
 
 ## Architecture
 
 ```text
-Avalonia Views and MVVM ViewModels
-               ↓
-          Application services
-               ↓
-       Repository abstractions
-               ↓
- EF Core repositories and transactions
-               ↓
-           PostgreSQL
+Avalonia Desktop
+    | asynchronous JSON over HTTP
+    v
+ASP.NET Core API (/api/v1)
+    | application services and repository interfaces
+    v
+EF Core / Npgsql
+    v
+PostgreSQL
 ```
 
-Views bind to ViewModels. Application workflows depend on repository interfaces. Infrastructure creates a short-lived `DbContext` per operation through `IDbContextFactory`. The checkout repository re-reads and locks the student and selected equipment in one PostgreSQL transaction, validates the current active count and availability, and saves all borrowing rows and equipment states together. A filtered unique index prevents multiple active borrowings for the same equipment item. The return workflow also updates borrowing status, actual return date, and equipment availability in one transaction.
+The desktop project references the shared JSON contract, Application, and Domain projects. It does not reference Infrastructure, EF Core, Npgsql, or a database connection. PostgreSQL migrations and the original borrowing rules remain in the shared backend projects.
 
-Dependency injection registers `IDbContextFactory<EquipmentBorrowingDbContext>`; each repository operation creates and disposes its own context so concurrent UI operations do not share a context. Views only bind to ViewModels, and ViewModels call application services without configuring or migrating the database.
+## Projects and technologies
 
-The schema includes normalized unique student/equipment identifiers, required-field and date checks, status/return-time consistency, foreign keys with restricted deletes, search indexes, and the active-equipment unique index. The maximum of three active items is enforced in the application transaction while holding the student row lock.
+- .NET 10, C#
+- Avalonia UI 12 and CommunityToolkit.Mvvm
+- ASP.NET Core Minimal APIs and runtime OpenAPI generation
+- EF Core 10 and PostgreSQL through Npgsql
+- xUnit tests; no testing framework is required to use the API
 
-Borrowing dates are local calendar dates. The application compares expected return dates against local `DateTime.Today` and records checkout/return dates at UTC midnight in PostgreSQL `timestamp with time zone` columns. Values are treated as date-only and must not be converted between time zones.
+The solution contains the API, shared Contracts, Desktop, Application, Domain, Infrastructure, Tests, and the existing Demo projects.
 
-## Tests
+## Prerequisites
 
-Run unit and isolated persistence tests:
+- .NET 10 SDK
+- PostgreSQL server and a database role that can apply migrations
+- psql on PATH only when using the controlled acceptance dataset scripts
+
+Docker is not required.
+
+## PostgreSQL setup
+
+Create a PostgreSQL database and application user. For acceptance testing, create a separate database whose name ends in _test, such as equipment_borrowing_test.
+
+Set the API connection string in the API terminal. Keep the real password in a local environment variable or user secret; do not put it in a committed settings file.
 
 ```powershell
-dotnet test EquipmentBorrowing.slnx
+$env:EQUIPMENT_BORROWING_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing;Username=<user>;Password=<password>"
 ```
 
-The SQLite provider in the test project is used only for fast isolated EF persistence checks. It is not registered in the desktop application. PostgreSQL integration tests are discovered but skipped when `EQUIPMENT_BORROWING_TEST_CONNECTION_STRING` is unset. When set, the tests create a unique temporary schema, apply migrations, verify constraints and persistence, inject a transactional write failure, and drop that schema afterward. Use a disposable PostgreSQL database/user with permission to create and drop schemas:
+The API reads EQUIPMENT_BORROWING_CONNECTION_STRING first, followed by ConnectionStrings__EquipmentBorrowing or ConnectionStrings:EquipmentBorrowing. The committed API settings contain an empty connection string. On startup, the API applies the active PostgreSQL migrations. It does not seed demo data by default. Setting Database:SeedSampleData=true opts into the older generic sample rows; use the controlled dataset script below for acceptance testing.
+
+## Run the API independently
+
+From the repository root, in the API terminal:
+
+```powershell
+$env:EQUIPMENT_BORROWING_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing;Username=<user>;Password=<password>"
+dotnet run --project EquipmentBorrowing.Api
+```
+
+The API listens at http://localhost:5080 using the included launch profile. It can be called with Avalonia closed. The machine-readable OpenAPI document is available at http://localhost:5080/openapi/v1.json; a checked-in copy is in docs/openapi-v1.json. The API reference is in docs/API_ENDPOINT_REFERENCE.md.
+
+## Run Avalonia separately
+
+Start the API first. In a second terminal:
+
+```powershell
+$env:Api__BaseUrl = "http://localhost:5080/"
+dotnet run --project EquipmentBorrowing.Desktop
+```
+
+The desktop reads Api:BaseUrl from EquipmentBorrowing.Desktop/appsettings.json; an environment variable or uncommitted appsettings.Local.json can override it. The UI sends asynchronous requests, refreshes its lists after successful writes, distinguishes an API connection failure from a received HTTP error, and does not automatically retry a mutation whose outcome is unknown.
+
+## Migrations
+
+The PostgreSQL migration and snapshot remain under EquipmentBorrowing.Infrastructure/Persistence/Migrations/PostgreSql. Older SQLite migration sources are retained as history and excluded from the active migration assembly. No SQLite-to-PostgreSQL data copy is performed.
+
+Startup applies migrations automatically. To apply them manually:
+
+```powershell
+$env:EQUIPMENT_BORROWING_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing;Username=<user>;Password=<password>"
+dotnet tool restore
+dotnet tool run dotnet-ef migrations list --project EquipmentBorrowing.Infrastructure --startup-project EquipmentBorrowing.Api
+dotnet tool run dotnet-ef database update --project EquipmentBorrowing.Infrastructure --startup-project EquipmentBorrowing.Api
+```
+
+Create a later migration after a model change:
+
+```powershell
+dotnet tool run dotnet-ef migrations add MigrationName --project EquipmentBorrowing.Infrastructure --startup-project EquipmentBorrowing.Api --output-dir Persistence/Migrations/PostgreSql
+```
+
+## Prepare the controlled acceptance dataset
+
+Use only a disposable PostgreSQL database ending in _test. The reset script checks the database name, asks for confirmation, and reads the test connection from EQUIPMENT_BORROWING_TEST_CONNECTION_STRING. It truncates and reloads the database, so do not point it at a personal or shared database.
 
 ```powershell
 $env:EQUIPMENT_BORROWING_TEST_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing_test;Username=<test-user>;Password=<test-password>"
+.\scripts\Reset-Lab5-TestDatabase.ps1 -WhatIf
+.\scripts\Reset-Lab5-TestDatabase.ps1 -Confirm
+```
+
+The fixture matches S1-S4 and E1-E7 from the instructor reference. Its dates use offsets from the current Asia/Manila local calendar date, as allowed by the reference. The API server's local date should use the same convention.
+
+For T05 rollback testing, install the fault trigger only on that disposable _test database, submit a multi-item checkout containing EQ-006, inspect the borrowing and equipment rows through a fresh PostgreSQL connection, then remove the trigger:
+
+```powershell
+.\scripts\Set-Lab5TestFault.ps1 -Action Install -Confirm
+# Run the T05 checkout request and inspect PostgreSQL state.
+.\scripts\Set-Lab5TestFault.ps1 -Action Remove -Confirm
+```
+
+The trigger fails after a borrowing insert is attempted inside the checkout transaction. The script is intentionally separate from the API and does not create a public fault endpoint.
+
+## Build and tests
+
+```powershell
+dotnet restore EquipmentBorrowing.slnx
+dotnet build EquipmentBorrowing.slnx
 dotnet test EquipmentBorrowing.slnx
 ```
 
-The application does not enable automatic database retries for checkout or return. If commit confirmation is lost, Infrastructure reconnects using a fresh context to inspect the operation ID. If the state still cannot be determined, the interface reports an unknown outcome and refreshes the lists without repeating the operation.
+The PostgreSQL integration tests are skipped unless EQUIPMENT_BORROWING_TEST_CONNECTION_STRING points to a disposable database. They create temporary schemas and verify migrations, constraints, persistence, transactions, and concurrency. The API HTTP contract tests use in-memory repositories; they do not prove PostgreSQL persistence or atomic rollback.
 
-## Known verification limits
+The formal T01-T08 run and its evidence are recorded in docs/TEST_EXECUTION_AND_EVIDENCE.md. A blank test record means the acceptance procedure was not run; in-memory checks and an HTTP error probe are not substitutes for fresh PostgreSQL readback.
 
-The project audit and verification report record which requirements were implemented and which checks were actually run. The final PostgreSQL integration suite passed against a disposable local server. The official Activity 4 PDFs were not available for comparison; the UI startup was observed, but a full interactive walkthrough and screenshots were not captured. The unknown-commit network-loss path remains untested. UC-10 and UC-11 are deferred as specified in the pasted Activity 4 requirements.
+## Documentation
+
+- API endpoint reference: docs/API_ENDPOINT_REFERENCE.md
+- Architecture explanation: docs/ARCHITECTURE_EXPLANATION.md
+- Implementation baseline record: docs/IMPLEMENTATION_BASELINE_RECORD.md
+- Traceability matrix: docs/TRACEABILITY_MATRIX.md
+- T01-T08 execution and evidence: docs/TEST_EXECUTION_AND_EVIDENCE.md
+- Lab 5 evidence requirements: docs/evidence/lab5/README.md
+- Initial project audit: docs/lab5-initial-project-audit.md
+
+The official Lab 4 use-case suite is linked from the supplied Lab 5 reference. The linked copy was not accessible during this run; the repository's Activity 4 use-case suite was preserved and used as the local implementation guide. Compare it with the official copy if its wording or rules differ.
 
 ## Troubleshooting
 
-- **Connection refused:** Confirm PostgreSQL is running, the host/port are correct, and the configured database exists. The application reads `EQUIPMENT_BORROWING_CONNECTION_STRING` first, then standard connection-string environment configuration and local JSON settings.
-- **Migration or permission error:** Use a database role that can create tables, indexes, and constraints in the target database. Startup applies migrations automatically; running the documented `dotnet-ef database update` command manually is optional.
-- **Integration tests are skipped:** Set `EQUIPMENT_BORROWING_TEST_CONNECTION_STRING`. The test role must be able to create and drop schemas in a disposable database.
-- **No sample rows appear:** The initializer seeds only when Students, Equipment, and Borrowings are all empty. It never overwrites existing rows.
-- **A query fails while PostgreSQL is unavailable:** The interface reports a database error separately from an empty result. Restore the connection and use Refresh / Retry.
+- API fails during startup: Check the connection string and make sure the database exists. For the T08 invalid-database test only, set Database__ApplyMigrationsOnStartup=false so the API can start and return a safe 500 on a database-backed request.
+- Desktop says the API cannot be reached: Start the API and check Api:BaseUrl / Api__BaseUrl.
+- Desktop reports HTTP 500: The API returned a response; inspect server logs and PostgreSQL setup. The response body does not include credentials or stack traces.
+- A mutation reports unknown outcome: Refresh the current data and inspect PostgreSQL before retrying.
+- PostgreSQL tests are skipped: Set EQUIPMENT_BORROWING_TEST_CONNECTION_STRING to a disposable database and run dotnet test again.
+- The reset script refuses to run: Use a dedicated database whose name ends in _test; the script deliberately refuses other names.

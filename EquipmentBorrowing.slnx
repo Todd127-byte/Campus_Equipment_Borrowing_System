@@ -1,5 +1,7 @@
 <Solution>
+  <Project Path="EquipmentBorrowing.Api/EquipmentBorrowing.Api.csproj" />
   <Project Path="EquipmentBorrowing.Application/EquipmentBorrowing.Application.csproj" />
+  <Project Path="EquipmentBorrowing.Contracts/EquipmentBorrowing.Contracts.csproj" />
   <Project Path="EquipmentBorrowing.Demo/EquipmentBorrowing.Demo.csproj" />
   <Project Path="EquipmentBorrowing.Desktop/EquipmentBorrowing.Desktop.csproj" Id="0840072c-57a1-456c-b9cf-c1d178fe19b6" />
   <Project Path="EquipmentBorrowing.Domain/EquipmentBorrowing.Domain.csproj" />

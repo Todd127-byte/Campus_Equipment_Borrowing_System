@@ -1,23 +1,18 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Application.Models;
-using EquipmentBorrowing.Application.Services;
+using EquipmentBorrowing.Contracts;
+using EquipmentBorrowing.Desktop.Services;
+using EquipmentBorrowing.Desktop.ViewModels;
 using EquipmentBorrowing.Domain;
-using EquipmentBorrowing.Infrastructure.Persistence;
 using System.Collections.ObjectModel;
+using System.Globalization;
 
 namespace EquipmentBorrowing.Desktop.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
-    private readonly DatabaseInitializer _databaseInitializer;
-    private readonly ManageStudentsService _manageStudents;
-    private readonly ManageEquipmentService _manageEquipment;
-    private readonly BorrowEquipmentService _borrowEquipment;
-    private readonly ReturnEquipmentService _returnEquipment;
-    private readonly GetActiveBorrowingsService _getActiveBorrowings;
-    private readonly BrowseBorrowingsService _browseBorrowings;
+    private readonly EquipmentBorrowingApiClient _api;
 
     public ObservableCollection<Student> Students { get; } = [];
     public ObservableCollection<Equipment> EquipmentCatalog { get; } = [];
@@ -30,7 +25,7 @@ public partial class MainViewModel : ViewModelBase
     public string[] SortFieldOptions { get; } = ["Checkout date", "Expected return date"];
 
     [ObservableProperty] private bool isBusy;
-    [ObservableProperty] private string statusMessage = "Starting database connection…";
+    [ObservableProperty] private string statusMessage = "Starting API connection…";
     [ObservableProperty] private bool hasNoEquipment;
     [ObservableProperty] private bool hasNoStudents;
     [ObservableProperty] private bool hasNoActiveBorrowings;
@@ -63,31 +58,15 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string searchText = string.Empty;
     [ObservableProperty] private string selectedStatusFilter = "All";
     [ObservableProperty] private string selectedSortField = "Checkout date";
-    [ObservableProperty] private bool sortDescending = true;
+    [ObservableProperty] private bool sortDescending;
 
     public string EligibilityActionLabel => SelectedStudent?.IsAllowedToBorrow == true
         ? "Restrict borrowing"
         : "Allow borrowing";
 
-    public MainViewModel(
-        DatabaseInitializer databaseInitializer,
-        ManageStudentsService manageStudents,
-        ManageEquipmentService manageEquipment,
-        BorrowEquipmentService borrowEquipment,
-        ReturnEquipmentService returnEquipment,
-        GetActiveBorrowingsService getActiveBorrowings,
-        BrowseBorrowingsService browseBorrowings)
-    {
-        _databaseInitializer = databaseInitializer;
-        _manageStudents = manageStudents;
-        _manageEquipment = manageEquipment;
-        _borrowEquipment = borrowEquipment;
-        _returnEquipment = returnEquipment;
-        _getActiveBorrowings = getActiveBorrowings;
-        _browseBorrowings = browseBorrowings;
-    }
+    public MainViewModel(EquipmentBorrowingApiClient api) => _api = api;
 
-    public async Task InitializeAsync() => await RefreshAsync();
+    public Task InitializeAsync() => RefreshAsync();
 
     [RelayCommand]
     private Task RetryAsync() => RefreshAsync();
@@ -101,17 +80,16 @@ public partial class MainViewModel : ViewModelBase
         }
 
         IsBusy = true;
-        StatusMessage = "Connecting to PostgreSQL…";
+        StatusMessage = "Connecting to the API…";
         try
         {
-            await _databaseInitializer.InitializeAsync();
             await LoadCollectionsAsync();
             await SearchBorrowingsCoreAsync();
-            StatusMessage = "Records refreshed.";
+            StatusMessage = "Records refreshed from the API.";
         }
         catch (Exception exception)
         {
-            StatusMessage = GetUserMessage(exception);
+            await HandleApiFailureAsync(exception, refreshAfterMissing: true);
         }
         finally
         {
@@ -124,7 +102,7 @@ public partial class MainViewModel : ViewModelBase
     {
         await RunAsync(async () =>
         {
-            await _manageStudents.RegisterAsync(NewStudentNumber, NewStudentName, NewStudentContact);
+            await _api.CreateStudentAsync(new CreateStudentRequest(NewStudentNumber, NewStudentName, NewStudentContact));
             NewStudentNumber = NewStudentName = NewStudentContact = string.Empty;
         }, "Student registered.");
     }
@@ -138,9 +116,9 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var id = SelectedStudent.Id;
+        var id = ToApiId(SelectedStudent.Id);
         await RunAsync(
-            () => _manageStudents.UpdateAsync(id, EditStudentNumber, EditStudentName, EditStudentContact),
+            () => _api.UpdateStudentAsync(id, new UpdateStudentRequest(EditStudentNumber, EditStudentName, EditStudentContact)),
             "Student information updated.");
     }
 
@@ -153,10 +131,10 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var id = SelectedStudent.Id;
+        var id = ToApiId(SelectedStudent.Id);
         var isEligible = !SelectedStudent.IsAllowedToBorrow;
         await RunAsync(
-            () => _manageStudents.SetEligibilityAsync(id, isEligible),
+            () => _api.SetEligibilityAsync(id, isEligible),
             isEligible ? "Student can borrow equipment." : "Student is restricted from new checkouts.");
     }
 
@@ -165,7 +143,10 @@ public partial class MainViewModel : ViewModelBase
     {
         await RunAsync(async () =>
         {
-            await _manageEquipment.RegisterAsync(NewEquipmentIdentifier, NewEquipmentName, NewEquipmentDescription);
+            await _api.CreateEquipmentAsync(new CreateEquipmentRequest(
+                NewEquipmentIdentifier,
+                NewEquipmentName,
+                NewEquipmentDescription));
             NewEquipmentIdentifier = NewEquipmentName = NewEquipmentDescription = string.Empty;
         }, "Equipment registered and marked available.");
     }
@@ -179,9 +160,11 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var id = SelectedEquipment.Id;
+        var id = ToApiId(SelectedEquipment.Id);
         await RunAsync(
-            () => _manageEquipment.UpdateAsync(id, EditEquipmentIdentifier, EditEquipmentName, EditEquipmentDescription),
+            () => _api.UpdateEquipmentAsync(
+                id,
+                new UpdateEquipmentRequest(EditEquipmentIdentifier, EditEquipmentName, EditEquipmentDescription)),
             "Equipment information updated.");
     }
 
@@ -195,26 +178,32 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        var studentId = ToApiId(SelectedBorrowStudent.Id);
+        var equipmentId = ToApiId(selected[0]);
+        var dueDate = FormatDate(ExpectedReturnDate.Value.Date);
         await RunAsync(
-            () => _borrowEquipment.BorrowEquipmentAsync(SelectedBorrowStudent.Id, selected[0], ExpectedReturnDate.Value.Date),
+            () => _api.CreateBorrowingAsync(new CreateBorrowingRequest(studentId, equipmentId, dueDate)),
             "Equipment borrowed successfully.");
     }
 
     [RelayCommand]
     private async Task BorrowMultipleAsync()
     {
-        var selected = AvailableEquipment.Where(option => option.IsSelected).Select(option => option.Equipment.Id).Distinct().ToArray();
+        var selected = AvailableEquipment.Where(option => option.IsSelected)
+            .Select(option => option.Equipment.Id)
+            .Distinct()
+            .ToArray();
         if (SelectedBorrowStudent is null || selected.Length < 2 || ExpectedReturnDate is null)
         {
             StatusMessage = "Choose one eligible student, at least two distinct available items, and an expected return date.";
             return;
         }
 
+        var studentId = ToApiId(SelectedBorrowStudent.Id);
+        var equipmentIds = selected.Select(ToApiId).ToArray();
+        var dueDate = FormatDate(ExpectedReturnDate.Value.Date);
         await RunAsync(
-            async () => await _borrowEquipment.BorrowMultipleEquipmentAsync(
-                SelectedBorrowStudent.Id,
-                selected,
-                ExpectedReturnDate.Value.Date),
+            () => _api.CreateCheckoutAsync(new CreateCheckoutRequest(studentId, equipmentIds, dueDate)),
             $"Checked out {selected.Length} items in one transaction.");
     }
 
@@ -227,8 +216,8 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var borrowingId = SelectedBorrowing.BorrowingId;
-        await RunAsync(() => _returnEquipment.ReturnEquipmentAsync(borrowingId), "Equipment returned successfully.");
+        var borrowingId = SelectedBorrowing.BorrowingId.ToString("D", CultureInfo.InvariantCulture);
+        await RunAsync(() => _api.ReturnBorrowingAsync(borrowingId), "Equipment returned successfully.");
     }
 
     [RelayCommand]
@@ -240,11 +229,11 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var studentId = SelectedHistoryStudent.Id;
+        var id = ToApiId(SelectedHistoryStudent.Id);
         await RunAsync(async () =>
         {
-            var records = await _browseBorrowings.GetStudentHistoryAsync(studentId);
-            Replace(StudentHistory, records);
+            var records = await _api.GetStudentBorrowingsAsync(id);
+            Replace(StudentHistory, records.Select(ToBorrowingRecord));
             HasNoStudentHistory = StudentHistory.Count == 0;
         }, "Student borrowing history loaded.", refresh: false);
     }
@@ -258,20 +247,18 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var equipmentId = SelectedHistoryEquipment.Id;
+        var id = ToApiId(SelectedHistoryEquipment.Id);
         await RunAsync(async () =>
         {
-            var records = await _browseBorrowings.GetEquipmentHistoryAsync(equipmentId);
-            Replace(EquipmentHistory, records);
+            var records = await _api.GetEquipmentBorrowingsAsync(id);
+            Replace(EquipmentHistory, records.Select(ToBorrowingRecord));
             HasNoEquipmentHistory = EquipmentHistory.Count == 0;
         }, "Equipment borrowing history loaded.", refresh: false);
     }
 
     [RelayCommand]
-    private async Task SearchBorrowingsAsync()
-    {
-        await RunAsync(SearchBorrowingsCoreAsync, "Borrowing search completed.", refresh: false);
-    }
+    private Task SearchBorrowingsAsync() =>
+        RunAsync(SearchBorrowingsCoreAsync, "Borrowing search completed.", refresh: false);
 
     [RelayCommand]
     private async Task ResetSearchAsync()
@@ -279,21 +266,19 @@ public partial class MainViewModel : ViewModelBase
         SearchText = string.Empty;
         SelectedStatusFilter = "All";
         SelectedSortField = "Checkout date";
-        SortDescending = true;
+        SortDescending = false;
         await SearchBorrowingsAsync();
     }
 
     private async Task SearchBorrowingsCoreAsync()
     {
-        var status = Enum.TryParse<BorrowingStatusFilter>(SelectedStatusFilter, ignoreCase: true, out var parsedStatus)
-            ? parsedStatus
-            : BorrowingStatusFilter.All;
-        var sort = SelectedSortField == "Expected return date"
-            ? BorrowingSortField.ExpectedReturnDate
-            : BorrowingSortField.CheckoutDate;
-        var records = await _browseBorrowings.SearchAsync(
-            new BorrowingSearchCriteria(SearchText, status, sort, SortDescending));
-        Replace(SearchResults, records);
+        var status = StatusFilterOptions.Contains(SelectedStatusFilter, StringComparer.OrdinalIgnoreCase)
+            ? SelectedStatusFilter
+            : "All";
+        var sort = SelectedSortField == "Expected return date" ? "expectedReturnDate" : "borrowedDate";
+        var direction = SortDescending ? "desc" : "asc";
+        var records = await _api.GetBorrowingsAsync(SearchText, status, sort, direction);
+        Replace(SearchResults, records.Select(ToBorrowingRecord));
         HasNoSearchResults = SearchResults.Count == 0;
     }
 
@@ -305,33 +290,22 @@ public partial class MainViewModel : ViewModelBase
         }
 
         IsBusy = true;
-        StatusMessage = "Working…";
+        StatusMessage = "Sending request to the API…";
         try
         {
             await action();
             if (refresh)
             {
                 await LoadCollectionsAsync();
+                await SearchBorrowingsCoreAsync();
+                await RefreshSelectedHistoriesAsync();
             }
 
             StatusMessage = successMessage;
         }
-        catch (OperationOutcomeUnknownException exception)
-        {
-            try
-            {
-                await LoadCollectionsAsync();
-            }
-            catch
-            {
-                // Keep the outcome warning visible if the database is still unavailable.
-            }
-
-            StatusMessage = GetUserMessage(exception);
-        }
         catch (Exception exception)
         {
-            StatusMessage = GetUserMessage(exception);
+            await HandleApiFailureAsync(exception, refreshAfterMissing: true);
         }
         finally
         {
@@ -346,29 +320,148 @@ public partial class MainViewModel : ViewModelBase
         var previousHistoryStudentId = SelectedHistoryStudent?.Id;
         var previousEquipmentId = SelectedEquipment?.Id;
         var previousHistoryEquipmentId = SelectedHistoryEquipment?.Id;
-        var students = await _manageStudents.GetAllAsync();
-        var equipment = await _manageEquipment.GetAllAsync();
-        var available = await _manageEquipment.GetAvailableAsync();
-        var active = await _getActiveBorrowings.ExecuteAsync();
+
+        var studentsTask = _api.GetStudentsAsync();
+        var equipmentTask = _api.GetEquipmentAsync();
+        var availableTask = _api.GetEquipmentAsync(available: true);
+        var activeTask = _api.GetBorrowingsAsync(status: "Active", sort: "borrowedDate", direction: "asc");
+        await Task.WhenAll(studentsTask, equipmentTask, availableTask, activeTask);
+
+        var students = (await studentsTask).Select(ToStudent).ToArray();
+        var equipment = (await equipmentTask).Select(ToEquipment).ToArray();
+        var available = (await availableTask).Select(ToEquipment).ToArray();
+        var active = (await activeTask).Select(ToActiveBorrowing).ToArray();
 
         Replace(Students, students);
         Replace(EquipmentCatalog, equipment);
         Replace(AvailableEquipment, available.Select(item => new EquipmentSelectionOption(item)));
         Replace(ActiveBorrowings, active);
 
-        SelectedStudent = previousStudentId.HasValue ? Students.FirstOrDefault(item => item.Id == previousStudentId) : null;
-        SelectedBorrowStudent = previousBorrowStudentId.HasValue ? Students.FirstOrDefault(item => item.Id == previousBorrowStudentId) : null;
-        SelectedHistoryStudent = previousHistoryStudentId.HasValue ? Students.FirstOrDefault(item => item.Id == previousHistoryStudentId) : null;
-        SelectedEquipment = previousEquipmentId.HasValue ? EquipmentCatalog.FirstOrDefault(item => item.Id == previousEquipmentId) : null;
-        SelectedHistoryEquipment = previousHistoryEquipmentId.HasValue ? EquipmentCatalog.FirstOrDefault(item => item.Id == previousHistoryEquipmentId) : null;
+        SelectedStudent = FindStudent(previousStudentId);
+        SelectedBorrowStudent = FindStudent(previousBorrowStudentId);
+        SelectedHistoryStudent = FindStudent(previousHistoryStudentId);
+        SelectedEquipment = FindEquipment(previousEquipmentId);
+        SelectedHistoryEquipment = FindEquipment(previousHistoryEquipmentId);
         if (SelectedBorrowing is not null && !ActiveBorrowings.Any(item => item.BorrowingId == SelectedBorrowing.BorrowingId))
         {
             SelectedBorrowing = null;
         }
+
         HasNoStudents = Students.Count == 0;
         HasNoEquipment = EquipmentCatalog.Count == 0;
         HasNoActiveBorrowings = ActiveBorrowings.Count == 0;
     }
+
+    private async Task RefreshSelectedHistoriesAsync()
+    {
+        if (SelectedHistoryStudent is not null)
+        {
+            var rows = await _api.GetStudentBorrowingsAsync(ToApiId(SelectedHistoryStudent.Id));
+            Replace(StudentHistory, rows.Select(ToBorrowingRecord));
+            HasNoStudentHistory = StudentHistory.Count == 0;
+        }
+
+        if (SelectedHistoryEquipment is not null)
+        {
+            var rows = await _api.GetEquipmentBorrowingsAsync(ToApiId(SelectedHistoryEquipment.Id));
+            Replace(EquipmentHistory, rows.Select(ToBorrowingRecord));
+            HasNoEquipmentHistory = EquipmentHistory.Count == 0;
+        }
+    }
+
+    private async Task HandleApiFailureAsync(Exception exception, bool refreshAfterMissing)
+    {
+        if (exception is ApiOutcomeUnknownException)
+        {
+            try
+            {
+                await LoadCollectionsAsync();
+                await SearchBorrowingsCoreAsync();
+                await RefreshSelectedHistoriesAsync();
+            }
+            catch
+            {
+                // Preserve the unknown-outcome message if a fresh read is not available.
+            }
+        }
+        else if (refreshAfterMissing && exception is ApiResponseException { StatusCode: 404 })
+        {
+            try
+            {
+                await LoadCollectionsAsync();
+            }
+            catch
+            {
+                // Keep the original not-found response visible.
+            }
+        }
+
+        StatusMessage = exception switch
+        {
+            ApiConnectionException => exception.Message,
+            ApiOutcomeUnknownException => exception.Message,
+            ApiResponseException { StatusCode: >= 500 } response => $"The API returned HTTP {response.StatusCode}: {response.Message}",
+            ApiResponseException response => response.Message,
+            _ => "The desktop could not complete the API request. Refresh the data and try again."
+        };
+    }
+
+    private static Student ToStudent(StudentDto dto) => new(
+        ParseDatabaseId(dto.Id),
+        dto.StudentNumber,
+        dto.FullName,
+        dto.Contact,
+        dto.IsEligible);
+
+    private static Equipment ToEquipment(EquipmentDto dto) => new(
+        ParseDatabaseId(dto.Id),
+        dto.EquipmentCode,
+        dto.Name,
+        dto.Description,
+        dto.IsAvailable);
+
+    private static ActiveBorrowingSummary ToActiveBorrowing(BorrowingDto dto) => new(
+        Guid.Parse(dto.Id),
+        ParseDatabaseId(dto.StudentId),
+        dto.StudentName,
+        ParseDatabaseId(dto.EquipmentId),
+        dto.EquipmentName,
+        ToDateTime(dto.ExpectedReturnDate),
+        ParseStatus(dto.Status),
+        ToDateTime(dto.BorrowedDate),
+        dto.ReturnedDate.HasValue ? ToDateTime(dto.ReturnedDate.Value) : null,
+        dto.StudentNumber,
+        dto.EquipmentCode);
+
+    private static BorrowingRecordSummary ToBorrowingRecord(BorrowingDto dto) => new(
+        Guid.Parse(dto.Id),
+        ParseDatabaseId(dto.StudentId),
+        dto.StudentNumber,
+        dto.StudentName,
+        ParseDatabaseId(dto.EquipmentId),
+        dto.EquipmentCode,
+        dto.EquipmentName,
+        ToDateTime(dto.BorrowedDate),
+        ToDateTime(dto.ExpectedReturnDate),
+        dto.ReturnedDate.HasValue ? ToDateTime(dto.ReturnedDate.Value) : null,
+        ParseStatus(dto.Status));
+
+    private static DateTime ToDateTime(DateOnly date) =>
+        DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
+    private static BorrowingStatus ParseStatus(string value) =>
+        Enum.Parse<BorrowingStatus>(value, ignoreCase: true);
+
+    private static int ParseDatabaseId(string id) =>
+        int.Parse(id, NumberStyles.None, CultureInfo.InvariantCulture);
+
+    private static string ToApiId(int id) => id.ToString(CultureInfo.InvariantCulture);
+
+    private static string FormatDate(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private Student? FindStudent(int? id) => id.HasValue ? Students.FirstOrDefault(item => item.Id == id.Value) : null;
+
+    private Equipment? FindEquipment(int? id) => id.HasValue ? EquipmentCatalog.FirstOrDefault(item => item.Id == id.Value) : null;
 
     private static void Replace<T>(ObservableCollection<T> collection, IEnumerable<T> records)
     {
@@ -378,13 +471,6 @@ public partial class MainViewModel : ViewModelBase
             collection.Add(record);
         }
     }
-
-    private static string GetUserMessage(Exception exception) => exception switch
-    {
-        OperationOutcomeUnknownException => exception.Message,
-        InvalidOperationException => exception.Message,
-        _ => "The database operation failed. Check the PostgreSQL connection, then refresh and try again."
-    };
 
     partial void OnSelectedStudentChanged(Student? value)
     {

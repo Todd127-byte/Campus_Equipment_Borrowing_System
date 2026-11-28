@@ -1,4 +1,5 @@
 using EquipmentBorrowing.Application.Interfaces;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Domain;
 
 namespace EquipmentBorrowing.Application.Services;
@@ -19,7 +20,7 @@ public sealed class ManageStudentsService(IStudentRepository studentRepository)
         var normalizedNumber = IdentifierNormalizer.Normalize(institutionalStudentNumber);
         if (await studentRepository.ExistsByNormalizedNumberAsync(normalizedNumber, cancellationToken: cancellationToken))
         {
-            throw new InvalidOperationException("That institutional student number is already registered.");
+            throw new BusinessRuleConflictException("That institutional student number is already registered.");
         }
 
         var student = new Student(institutionalStudentNumber, name, contactInformation);
@@ -36,11 +37,11 @@ public sealed class ManageStudentsService(IStudentRepository studentRepository)
     {
         ValidateRequired(institutionalStudentNumber, name);
         var student = await studentRepository.GetByIdAsync(studentId, cancellationToken)
-            ?? throw new InvalidOperationException("Student was not found. Refresh the list and try again.");
+            ?? throw new ResourceNotFoundException("Student was not found. Refresh the list and try again.");
         var normalizedNumber = IdentifierNormalizer.Normalize(institutionalStudentNumber);
         if (await studentRepository.ExistsByNormalizedNumberAsync(normalizedNumber, studentId, cancellationToken))
         {
-            throw new InvalidOperationException("That institutional student number belongs to another student.");
+            throw new BusinessRuleConflictException("That institutional student number belongs to another student.");
         }
 
         student.UpdateInformation(institutionalStudentNumber, name, contactInformation);
@@ -53,7 +54,7 @@ public sealed class ManageStudentsService(IStudentRepository studentRepository)
         CancellationToken cancellationToken = default)
     {
         var student = await studentRepository.GetByIdAsync(studentId, cancellationToken)
-            ?? throw new InvalidOperationException("Student was not found. Refresh the list and try again.");
+            ?? throw new ResourceNotFoundException("Student was not found. Refresh the list and try again.");
         if (student.IsAllowedToBorrow == isEligible)
         {
             return;
@@ -67,7 +68,7 @@ public sealed class ManageStudentsService(IStudentRepository studentRepository)
     {
         if (string.IsNullOrWhiteSpace(number) || string.IsNullOrWhiteSpace(name))
         {
-            throw new InvalidOperationException("Institutional student number and full name are required.");
+            throw new RequestValidationException("Student number and full name are required.");
         }
     }
 
@@ -75,7 +76,7 @@ public sealed class ManageStudentsService(IStudentRepository studentRepository)
     {
         if (!string.IsNullOrEmpty(contactInformation) && string.IsNullOrWhiteSpace(contactInformation))
         {
-            throw new InvalidOperationException("Contact information cannot contain only whitespace.");
+            throw new RequestValidationException("Contact information cannot contain only whitespace.");
         }
     }
 }

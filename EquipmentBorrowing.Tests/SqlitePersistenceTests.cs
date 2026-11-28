@@ -41,7 +41,7 @@ public sealed class SqlitePersistenceTests
         Assert.Contains("\"StudentId\" = @studentId", generatedSql);
 
         var borrowService = new BorrowEquipmentService(students, equipment, borrowings);
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => borrowService.BorrowEquipmentAsync(999, 103, FutureDate()));
 
         await borrowService.BorrowEquipmentAsync(1, 101, FutureDate());
