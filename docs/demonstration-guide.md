@@ -1,26 +1,65 @@
 # Demonstration Guide
 
-This sequence covers the 14 in-scope use cases summarized in the task text. Adjust labels and ordering to match the official integrated demonstration sequence once the source PDF is available.
+This walkthrough demonstrates the desktop workflow, the independent API, and PostgreSQL persistence. It uses one running API process shared by the desktop and any direct HTTP client.
 
-## Prepare
+## Prepare the application
 
-1. Start PostgreSQL and create an empty `equipment_borrowing` database.
-2. Configure `EQUIPMENT_BORROWING_CONNECTION_STRING` or ignored `appsettings.Local.json`.
-3. Run `dotnet build EquipmentBorrowing.slnx` and `dotnet run --project EquipmentBorrowing.Desktop`.
-4. Confirm startup applies migrations and seeds only an empty database.
+1. Start PostgreSQL and create a database and role for the demonstration.
+2. In an API terminal at the repository root, set the connection string and run the API:
 
-## Walkthrough
+   ```powershell
+   $env:EQUIPMENT_BORROWING_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing;Username=<user>;Password=<local-password>"
+   $env:Database__SeedSampleData = "true"
+   dotnet run --project EquipmentBorrowing.Api
+   ```
 
-1. **UC-01 / UC-02:** Open Equipment. Show the complete catalog and the separate available-only list.
-2. **UC-15 / UC-16:** Register an equipment item. Select it, edit its description, and confirm availability is not editable.
-3. **UC-12 / UC-13 / UC-14:** Register a student. Change contact/name, clear contact, then restrict the student. Attempt checkout and show it is rejected. Restore eligibility.
-4. **UC-03:** Borrow one available item using a student and future due date. Confirm the item becomes unavailable and an active row appears.
-5. **UC-06:** Select two distinct available items and submit multi-checkout. Confirm both appear and both disappear from the available list together.
-6. **UC-04 / UC-05:** Review active borrowings, return one item, and confirm it leaves the active list while remaining in history with an actual return date.
-7. **UC-07 / UC-08:** Load history by student, then by equipment. Confirm each result set stays scoped to the selected identity.
-8. **UC-09:** Search by student name/number/equipment name; combine with Active/Returned, expected-return/checkout date, ascending/descending; then reset.
-9. Verify the database state with fresh EF contexts or SQL readbacks. Do not treat screenshots alone as proof of persistence or transaction atomicity.
+   The API applies migrations on startup. The sample rows are inserted only when all three tables are empty. Omit `Database__SeedSampleData` to keep an empty database.
 
-## PostgreSQL transaction evidence
+3. In a second terminal, start the desktop:
 
-Run the opt-in PostgreSQL integration tests against a disposable database configured by `EQUIPMENT_BORROWING_TEST_CONNECTION_STRING`. The trigger-failure test verifies that writes attempted for a multi-item checkout roll back together. Retain the test output and database readbacks alongside the walkthrough screenshots.
+   ```powershell
+   $env:Api__BaseUrl = "http://localhost:5080/"
+   dotnet run --project EquipmentBorrowing.Desktop
+   ```
+
+4. Confirm the API is available at `http://localhost:5080/openapi/v1.json` and the desktop has loaded the equipment and student lists.
+
+For repeatable acceptance data, use an isolated disposable database ending in `_test` and follow the reset procedure in [database-testing.md](database-testing.md). Do not reset a normal development database.
+
+## Demonstrate the desktop workflows
+
+1. **Equipment:** open the catalog and available-only list. Register an available item, edit its descriptive fields, and show that availability is controlled by checkout and return.
+2. **Students:** register a student, edit their name or contact information, and change borrowing eligibility. Show that restriction blocks a new checkout while an existing item can still be returned; then enable borrowing again.
+3. **Single checkout:** select an eligible student and an available item, choose a future return date, and submit. Confirm the item becomes unavailable and a new active borrowing appears.
+4. **Multi-item checkout:** select two available items for an eligible student and submit together. Confirm both borrowings appear and both items become unavailable.
+5. **Return:** select an active borrowing and return it. Confirm it leaves the active list, the item becomes available, and the returned record remains in history.
+6. **Histories and search:** load history by student and by equipment. Search borrowings by student number, student name, or equipment name; filter by status, sort by date in either direction, and clear the criteria.
+
+## Demonstrate the independent API boundary
+
+Use a separate PowerShell terminal while the API and desktop are running. This GET confirms that the API works without UI interaction:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:5080/api/v1/equipment"
+```
+
+To create a record independently, choose a new equipment identifier for each run:
+
+```powershell
+$body = @{
+    equipmentCode = "EQ-DEMO-200"
+    name = "Demonstration speaker"
+    description = "Created through a separate HTTP client"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+    -Uri "http://localhost:5080/api/v1/equipment" `
+    -ContentType "application/json" `
+    -Body $body
+```
+
+Refresh the desktop and confirm the new item appears. Verify it in PostgreSQL with a fresh connection if demonstrating persistence. API responses and screenshots alone do not prove database state.
+
+## Demonstrate safe failure behavior
+
+Use only a disposable `_test` database for fault injection. The automated regression suite already exercises transaction rollback and response-loss behavior using real PostgreSQL; see [the test execution record](test-execution-record.md). The manual acceptance record separately captures desktop responsiveness, API unavailability and recovery, and refresh after an independent API write.

@@ -1,6 +1,8 @@
-# PostgreSQL Test Results
+# Earlier PostgreSQL Test Results
 
 Run date: 2026-11-20 (Asia/Manila)
+
+This 23-test result belongs to an earlier verification run. It is retained as history and is superseded by the current 53-test result in [the execution record](../test-execution-record.md) and [full-regression.trx](test-results/full-regression.trx). The command below shows the exact historical invocation; its database name predates the current `_test` safety check. Follow the current README instructions for new runs.
 
 The suite ran against a disposable local PostgreSQL 18 cluster. The connection string was provided only through `EQUIPMENT_BORROWING_TEST_CONNECTION_STRING`; no database credentials are committed. Each integration test created a random schema, applied the migration, verified state through fresh contexts/connections, and dropped the schema.
 

@@ -37,11 +37,11 @@ No entity schema change was required for the published Lab 5 contract. The exist
 
 StudentId and EquipmentId foreign keys remain the stable relationships in Borrowings. API IDs are string representations of those database keys; student numbers and equipment codes remain separate display/lookup values.
 
-## Lab 5 revision and tag
+## Earlier revision status at the time of this record
 
-The implementation currently exists as an uncommitted working-tree snapshot based on the original main HEAD above. No final commit or tag has been created. The requested lab5-submitted tag must point to a committed, reviewed Lab 5 revision; it is not attached to the Lab 4 baseline. The user's instruction forbids automatic commits and remote changes without approval, so final commit/tag publication remains a separate approval step.
+This section is a point-in-time note from the earlier API implementation. At that time, the work was still uncommitted and no final revision marker had been created. It does not describe the current repository state. The authentic baseline and verified release reference are recorded in [release-and-baseline.md](release-and-baseline.md). No `lab5-submitted` tag has been fabricated.
 
 ## Reproduction and evidence
 
-See README.md for API and desktop commands, PostgreSQL setup, migrations, database base URL configuration, the disposable test data reset, and the fault trigger. See TEST_EXECUTION_AND_EVIDENCE.md and docs/evidence/lab5/ for actual execution state and outstanding manual evidence.
+See [README.md](../README.md) for API and desktop commands, PostgreSQL setup, migrations, database base URL configuration, test data reset, and fault injection. [TEST_EXECUTION_AND_EVIDENCE.md](TEST_EXECUTION_AND_EVIDENCE.md) and the [API probe archive](evidence/api-probes/README.md) preserve earlier execution evidence and its limits.
 

@@ -1,8 +1,16 @@
-# Campus Equipment Borrowing System — ITSD81 Lab 6 Final Activity
+# Campus Equipment Borrowing System
 
-This repository contains the campus equipment borrowing application developed across the laboratory activities. Lab 4 introduced the Avalonia desktop app. Lab 5 added an independently runnable ASP.NET Core API and PostgreSQL storage. The final Lab 6 activity adds broad automated verification, database isolation, process-restart coverage, and two human-observed desktop acceptance checks.
+This repository contains a .NET 10 application for managing campus equipment and student borrowing. The Avalonia desktop app uses an independently runnable ASP.NET Core API, which owns business coordination and PostgreSQL persistence. The solution includes automated HTTP and PostgreSQL verification, process-restart coverage, and recorded manual desktop acceptance.
 
 The system manages students and equipment, checks borrowing eligibility, records single-item and multi-item checkouts, processes returns, and provides borrowing history and search. The desktop communicates with the API over HTTP; it does not connect to PostgreSQL directly.
+
+## Technology stack
+
+- C# and .NET 10
+- Avalonia UI 12 with CommunityToolkit.Mvvm
+- ASP.NET Core Minimal APIs and JSON over HTTP
+- Entity Framework Core, Npgsql, and PostgreSQL
+- xUnit for automated tests
 
 ## How the application is structured
 
@@ -27,7 +35,7 @@ PostgreSQL
 | `EquipmentBorrowing.Application` | Use-case services and repository interfaces for student/equipment management, eligibility, checkout, returns, and borrowing queries. |
 | `EquipmentBorrowing.Domain` | Core entities and borrowing rules. |
 | `EquipmentBorrowing.Infrastructure` | PostgreSQL repositories, EF Core configuration, and database migrations. |
-| `EquipmentBorrowing.Tests` | xUnit unit, API, persistence, and Lab 6 scenario tests. PostgreSQL scenarios use the real PostgreSQL provider and HTTP pipeline. |
+| `EquipmentBorrowing.Tests` | xUnit unit, API, persistence, and acceptance scenario tests. PostgreSQL scenarios use the real PostgreSQL provider and HTTP pipeline. |
 | `EquipmentBorrowing.Demo` | Existing demonstration project. |
 
 The desktop references the shared Contracts and Application projects; Domain types are available through the Application reference. It does not reference Infrastructure, EF Core, Npgsql, or a database connection. The API exposes its versioned routes under `/api/v1`. See the [API endpoint reference](docs/API_ENDPOINT_REFERENCE.md) and [architecture explanation](docs/ARCHITECTURE_EXPLANATION.md) for route and design details.
@@ -37,7 +45,7 @@ The desktop references the shared Contracts and Application projects; Domain typ
 - .NET 10 SDK
 - PostgreSQL and a database role with the permissions needed to apply migrations
 - `psql` on `PATH` only when running a controlled dataset reset script
-- Node.js only when running the optional Lab 6 delay proxy for a manual desktop check
+- Node.js only when running the optional delayed API proxy for a manual desktop check
 
 Docker is not required. Keep database passwords in local environment variables or user secrets; do not commit real credentials.
 
@@ -107,30 +115,30 @@ The application and test suites use different connection variables:
 | `EQUIPMENT_BORROWING_CONNECTION_STRING` | A normally running API | Point it at the intended development or acceptance database. |
 | `EQUIPMENT_BORROWING_TEST_CONNECTION_STRING` | PostgreSQL automated tests and dataset reset scripts | Point it only at a dedicated, disposable database whose name ends in `_test`. |
 
-Do not set the application connection variable while running the isolated Lab 6 PostgreSQL tests. The test fixture rejects that configuration to prevent an API test host from accidentally using the application database. The `_test` suffix check is a guard; it does not prove the database is disposable. Never use a personal, shared classroom, or production database for tests or resets.
+Do not set the application connection variable while running isolated PostgreSQL acceptance tests. The test fixture rejects that configuration to prevent an API test host from accidentally using the application database. The `_test` suffix check is a guard; it does not prove the database is disposable. Never use a personal, shared classroom, or production database for tests or resets.
 
-Each PostgreSQL Lab 6 test creates a random schema inside the dedicated `_test` database, applies the production migration to that schema, seeds test data, and drops only that schema at cleanup. The tests use fresh contexts for database readback. They do not use SQLite or in-memory repositories as proof of PostgreSQL behavior.
+Each PostgreSQL scenario creates a random schema inside the dedicated `_test` database, applies the production migration to that schema, seeds test data, and drops only that schema at cleanup. The tests use fresh contexts for database readback. They do not use SQLite or in-memory repositories as proof of PostgreSQL behavior.
 
 ## Load the controlled acceptance dataset
 
-The Lab 6 fixture uses the fixed reference date **D = 2026-11-15 (Asia/Manila)**. It contains four fictional students, seven equipment records, and four borrowing records with dates relative to D. The complete fixture and expected states are in [the database testing guide](docs/LAB6_DATABASE_TESTING.md).
+The controlled fixture uses the fixed reference date **D = 2026-11-15 (Asia/Manila)**. It contains four fictional students, seven equipment records, and four borrowing records with dates relative to D. The complete fixture and expected states are in [the database testing guide](docs/database-testing.md).
 
 For a supervised desktop run, first point the API at the disposable `_test` database and start it once so that migrations create the tables in the database's `public` schema. Then set the test connection variable and preview the reset:
 
 ```powershell
 $env:EQUIPMENT_BORROWING_TEST_CONNECTION_STRING = "Host=localhost;Port=5432;Database=equipment_borrowing_test;Username=<test-user>;Password=<local-password>;Pooling=false"
-.\scripts\Reset-Lab6-TestDatabase.ps1 -WhatIf
+.\scripts\Reset-TestDatabase.ps1 -WhatIf
 ```
 
 If the preview names the intended disposable database, load the fixture:
 
 ```powershell
-.\scripts\Reset-Lab6-TestDatabase.ps1 -Confirm
+.\scripts\Reset-TestDatabase.ps1 -Confirm
 ```
 
 The reset script truncates and reloads the tables in the database's `public` schema. It checks for the `_test` suffix and requires confirmation. Use it only with a database created exclusively for testing. Automated scenarios do not use this reset script; they create and clean up their own random schemas.
 
-The repository also retains the Lab 5 dataset reset and checkout-fault scripts for the earlier activity. The Lab 5 dataset is loaded by `scripts/Reset-Lab5-TestDatabase.ps1`. The `scripts/Set-Lab5TestFault.ps1` script installs or removes the T05 rollback trigger; use those scripts only against a disposable `_test` database.
+The repository also retains a relative-date dataset reset and a checkout-fault script for reproducing earlier API scenarios. `scripts/Reset-LegacyTestDatabase.ps1` loads that older dataset. `scripts/Set-CheckoutFaultInjection.ps1` installs or removes the controlled rollback trigger. Use these scripts only against a disposable `_test` database.
 
 ## Build and run automated tests
 
@@ -157,19 +165,19 @@ dotnet test EquipmentBorrowing.Tests/EquipmentBorrowing.Tests.csproj --no-restor
 
 The test role needs permission to create schemas in that dedicated database. The test fixture applies migrations within its generated schema and removes the schema afterward. A test run without the test connection string does not verify PostgreSQL constraints, transactions, or persisted state.
 
-## What Lab 6 verifies
+## Verification coverage
 
-The Lab 6 automated suite covers the specified use cases TC6-U01–U09 and TC6-U12–U16 through the real HTTP pipeline and PostgreSQL. It also covers TC6-E01–E08, with E07 divided into three cases for no response, a received server error, and a committed write whose response is lost. TC6-E08 stops and restarts a separate API process, then checks persisted state through fresh database and API reads.
+The automated suite covers the specified use cases TC6-U01–U09 and TC6-U12–U16 through the real HTTP pipeline and PostgreSQL. It also covers TC6-E01–E08, with E07 divided into three cases for no response, a received server error, and a committed write whose response is lost. TC6-E08 stops and restarts a separate API process, then checks persisted state through fresh database and API reads.
 
 The two manual acceptance cases require a person to use the desktop:
 
 - **MA6-01:** observe the delayed refresh, keep the window responsive, stop the API to check the connection message, then restart the API and check recovery.
 - **MA6-02:** verify that equipment created through an independent API request appears in the desktop after refresh.
 
-The delay proxy listens at `127.0.0.1:5081`, forwards to the API at `127.0.0.1:5080`, and waits two seconds before forwarding each request. To run it for a future supervised check, start Node.js in another terminal:
+The delay proxy listens at `127.0.0.1:5081`, forwards to the API at `127.0.0.1:5080`, and waits two seconds before forwarding each request. To run it for a supervised check, start Node.js in another terminal:
 
 ```powershell
-node .\scripts\lab6-delay-proxy.mjs
+node .\scripts\delayed-api-proxy.mjs
 ```
 
 Point the desktop to the proxy while the API is running at port 5080:
@@ -179,35 +187,45 @@ $env:Api__BaseUrl = "http://127.0.0.1:5081/"
 dotnet run --project EquipmentBorrowing.Desktop
 ```
 
-Do not automate the manual UI actions. The completed human observations and results are recorded in [the manual acceptance record](docs/LAB6_MANUAL_ACCEPTANCE.md).
+Do not automate the manual UI actions. The completed human observations and results are recorded in [the manual acceptance record](docs/manual-acceptance.md).
 
 ## Results and evidence
 
-The final recorded Lab 6 run passed **53 tests, 0 failed, 0 skipped**. The solution build completed with **0 warnings and 0 errors**. MA6-01 and MA6-02 both passed. The detailed commands, individual case results, limitations, and evidence paths are in the [Lab 6 test execution record](docs/LAB6_TEST_EXECUTION_RECORD.md). The `lab6-submitted` tag identifies the final verified Lab 6 revision.
+The final recorded full regression run passed **53 tests, 0 failed, 0 skipped**. The solution build completed with **0 warnings and 0 errors**. MA6-01 and MA6-02 both passed. The detailed commands, individual case results, limitations, and evidence paths are in the [test execution record](docs/test-execution-record.md). The `lab6-submitted` tag identifies the verified submission revision.
 
-## Project records
+## Project documentation
 
-### Lab 6
+### Architecture and operation
 
-- [Project assessment](docs/LAB6_PROJECT_ASSESSMENT.md)
-- [Test execution record](docs/LAB6_TEST_EXECUTION_RECORD.md)
-- [Defect and retest log](docs/LAB6_DEFECT_LOG.md)
-- [Use-case, business-rule, API, and test traceability](docs/LAB6_TRACEABILITY_MATRIX.md)
-- [PostgreSQL fixture and test isolation](docs/LAB6_DATABASE_TESTING.md)
-- [Manual acceptance results](docs/LAB6_MANUAL_ACCEPTANCE.md)
-- [Baseline and release record](docs/LAB6_BASELINE_AND_RELEASE.md)
-- [Lab 6 evidence folder](docs/evidence/lab6/README.md)
+- [Architecture explanation](docs/ARCHITECTURE_EXPLANATION.md)
+- [API endpoint reference](docs/API_ENDPOINT_REFERENCE.md)
+- [PostgreSQL schema and integrity rules](docs/database-design.md)
+- [Database setup and test isolation](docs/database-testing.md)
+- [Database readback queries](docs/database-queries.sql)
+- [Demonstration walkthrough](docs/demonstration-guide.md)
+- [Controlled acceptance dataset and evidence](docs/evidence/acceptance/README.md)
 
-### Earlier laboratory activities
+### Quality and submission records
 
-- [Lab 5 API reference](docs/API_ENDPOINT_REFERENCE.md)
-- [Lab 5 execution and evidence](docs/TEST_EXECUTION_AND_EVIDENCE.md)
-- [Lab 5 evidence requirements](docs/evidence/lab5/README.md)
-- [Initial Lab 5 project audit](docs/lab5-initial-project-audit.md)
-- [Implementation baseline record](docs/IMPLEMENTATION_BASELINE_RECORD.md)
-- [Lab 5 traceability matrix](docs/TRACEABILITY_MATRIX.md)
+- [Project assessment](docs/project-assessment.md)
+- [Test execution record](docs/test-execution-record.md)
+- [Defect and correction record](docs/defect-and-correction-record.md)
+- [Requirements traceability](docs/requirements-traceability.md)
+- [Manual acceptance results](docs/manual-acceptance.md)
+- [Baseline and release record](docs/release-and-baseline.md)
+- [Verification evidence index](docs/evidence/README.md)
+- [Test output](docs/evidence/test-results/full-regression.trx)
 
-The Lab 4 use-case suite referenced by the supplied Lab 5 materials was not available in the repository during the assessment. The existing Activity 4 suite was retained as the local implementation reference; see the initial project audit for that limitation.
+### Historical project records
+
+- [Initial project audit](docs/initial-project-audit.md)
+- [Earlier implementation baseline](docs/IMPLEMENTATION_BASELINE_RECORD.md)
+- [Earlier API execution and evidence](docs/TEST_EXECUTION_AND_EVIDENCE.md)
+- [Earlier API probe evidence](docs/evidence/api-probes/README.md)
+- [Historical verification index](docs/evidence/historical-verification-index.md)
+- [Earlier use-case traceability](docs/TRACEABILITY_MATRIX.md)
+
+The supplied Lab 5 API reference pointed to an official Lab 4 use-case suite that was not available during the earlier audit. The repository's existing use-case suite was retained as the local reference; the audit records this limitation.
 
 ## Troubleshooting
 

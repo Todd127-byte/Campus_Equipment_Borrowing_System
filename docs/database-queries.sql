@@ -1,4 +1,4 @@
--- PostgreSQL readbacks for the Activity 4 schema.
+-- PostgreSQL readbacks for the Campus Equipment Borrowing schema.
 -- Replace the example values with IDs from the current database.
 
 -- 1. UC-01: equipment catalog.

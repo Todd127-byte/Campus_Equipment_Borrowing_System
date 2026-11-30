@@ -1,12 +1,12 @@
 # Architecture Explanation
 
-## Lab 4 boundary
+## Project evolution
 
 Before this change, the Avalonia desktop application composed the application services, EF Core context factory, PostgreSQL repositories, and database initializer in EquipmentBorrowing.Desktop/App.axaml.cs. ViewModels called those application services directly. The repository also had Domain, Application, Infrastructure, Demo, and Tests projects.
 
-The existing Application and Infrastructure code already contained the Lab 4 borrowing rules, PostgreSQL persistence, row locking, histories, and multi-item transaction logic. The Lab 5 work keeps those backend components and moves their composition behind the API.
+The existing Application and Infrastructure layers contain the borrowing rules, PostgreSQL persistence, row locking, histories, and multi-item transaction logic. The current architecture preserves those components and composes them behind the API.
 
-## Lab 5 boundary
+## HTTP and data flow
 
 ```mermaid
 flowchart LR

@@ -20,7 +20,7 @@ The instructor's standardized T01-T08 procedures require the controlled PostgreS
 | dotnet test EquipmentBorrowing.slnx --no-restore | Passed: 25, failed: 0, skipped: 4, total: 29 | Test runner output in the current Codex run |
 | PostgreSQL integration tests | Skipped: EQUIPMENT_BORROWING_TEST_CONNECTION_STRING is unset | Four PostgreSqlIntegrationTests facts were skipped |
 | API contract tests | Passed: 6 in-memory HTTP tests | EquipmentBorrowing.Tests/ApiEndpointTests.cs |
-| PowerShell acceptance scripts | Parsed successfully | Reset-Lab5-TestDatabase.ps1 and Set-Lab5TestFault.ps1 |
+| PowerShell acceptance scripts | Parsed successfully | Reset-LegacyTestDatabase.ps1 and Set-CheckoutFaultInjection.ps1 |
 
 The first full test attempt after adding typed API error categories failed because existing xUnit assertions required the exact InvalidOperationException type. The typed errors correctly derive from InvalidOperationException. The tests were updated to accept derived InvalidOperationException values with ThrowsAnyAsync. The full suite then passed with the four PostgreSQL facts skipped.
 
@@ -30,7 +30,7 @@ The first full test attempt after adding typed API error categories failed becau
 - Actual: the runtime OpenAPI 3.1.1 document was retrieved at the documented launch-profile URL and showed all 16 operations across 11 paths; the retrieved document is saved at docs/openapi-v1.json. A live probe checked an unknown route (404), wrong method (405), invalid and unsupported query values (400), a protected equipment field (400), and an unavailable database response (safe 500). No controlled-dataset PostgreSQL reads ran.
 - PostgreSQL before/after: not observed.
 - Formal status: Not Run.
-- Evidence: ApiEndpointTests.OpenApi_lists_all_sixteen_operations_and_safe_server_errors; docs/evidence/lab5/api-probe-results.md.
+- Evidence: ApiEndpointTests.OpenApi_lists_all_sixteen_operations_and_safe_server_errors; docs/evidence/api-probes/api-probe-results.md.
 
 ## T02 - Student registration, updates, eligibility, and uniqueness
 
@@ -62,7 +62,7 @@ The first full test attempt after adding typed API error categories failed becau
 - Actual: in-memory HTTP checks covered one-item and duplicate rejection, missing references, ineligible student, multi-item success, unavailable equipment, and limit boundaries. The PostgreSQL fault trigger script was not installed and no fresh database state was read.
 - PostgreSQL before/after: not observed.
 - Formal status: Not Run.
-- Evidence: ApiEndpointTests.Multi_item_checkout_validates_references_availability_and_borrowing_limit; scripts/install-lab5-checkout-fault.sql; scripts/remove-lab5-checkout-fault.sql.
+- Evidence: ApiEndpointTests.Multi_item_checkout_validates_references_availability_and_borrowing_limit; scripts/install-checkout-fault.sql; scripts/remove-checkout-fault.sql.
 
 ## T06 - Histories, search, filters, and sort
 
@@ -78,7 +78,7 @@ The first full test attempt after adding typed API error categories failed becau
 - Actual: the full solution built. Source inspection confirms Desktop references Contracts/Application/Domain and no Infrastructure, EF Core, Npgsql, DbContext, or direct PostgreSQL connection code. No interactive desktop walkthrough, independent-write refresh, or screenshot was captured.
 - PostgreSQL before/after: not observed.
 - Formal status: Not Run.
-- Evidence: EquipmentBorrowing.Desktop/EquipmentBorrowing.Desktop.csproj; EquipmentBorrowing.Desktop/App.axaml.cs; EquipmentBorrowing.Desktop/Services/EquipmentBorrowingApiClient.cs; docs/evidence/lab5/README.md.
+- Evidence: EquipmentBorrowing.Desktop/EquipmentBorrowing.Desktop.csproj; EquipmentBorrowing.Desktop/App.axaml.cs; EquipmentBorrowing.Desktop/Services/EquipmentBorrowingApiClient.cs; docs/evidence/api-probes/README.md.
 
 ## T08 - Unreachable API versus server/database error and recovery
 
@@ -86,7 +86,7 @@ The first full test attempt after adding typed API error categories failed becau
 - Actual: the API was started with startup migrations disabled and a deliberately unavailable database endpoint. GET /api/v1/students returned HTTP 500 with {"code":"server_error","message":"The server could not complete the request. Try again after checking the service status."}. The response contained no password, connection string, or stack trace. The API-stopped desktop case, restore/retry, mutation state, and process restart persistence were not run.
 - PostgreSQL before/after: no database writes or state inspection.
 - Formal status: Not Run.
-- Evidence: docs/evidence/lab5/api-probe-results.md.
+- Evidence: docs/evidence/api-probes/api-probe-results.md.
 
 ## Failures, corrections, and retests
 

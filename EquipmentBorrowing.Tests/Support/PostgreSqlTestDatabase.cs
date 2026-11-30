@@ -47,7 +47,7 @@ public sealed class PostgreSqlTestDatabase : IAsyncDisposable
 
         databaseBuilder.Pooling = false;
         var databaseConnectionString = databaseBuilder.ConnectionString;
-        var schemaName = $"equipment_borrowing_lab6_{Guid.NewGuid():N}";
+        var schemaName = $"equipment_borrowing_test_{Guid.NewGuid():N}";
         await using (var connection = new NpgsqlConnection(databaseConnectionString))
         {
             await connection.OpenAsync();
