@@ -9,7 +9,9 @@ using Npgsql;
 
 namespace EquipmentBorrowing.Infrastructure.Repositories;
 
-public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDbContext> contextFactory)
+public sealed class EfBorrowingRepository(
+    IDbContextFactory<EquipmentBorrowingDbContext> contextFactory,
+    TimeProvider? timeProvider = null)
     : IBorrowingRepository
 {
     public async Task<IReadOnlyList<ActiveBorrowingSummary>> GetActiveSummariesAsync(
@@ -89,7 +91,7 @@ public sealed class EfBorrowingRepository(IDbContextFactory<EquipmentBorrowingDb
 
         var equipmentIdsInLockOrder = equipmentIds.Order().ToArray();
         var batchId = Guid.NewGuid();
-        var checkoutDate = BorrowingRules.LocalToday;
+        var checkoutDate = BorrowingRules.GetLocalToday(timeProvider ?? TimeProvider.System);
         var expectedDateUtc = BorrowingRules.NormalizeLocalCalendarDate(expectedReturnDate);
         if (expectedDateUtc <= checkoutDate)
         {

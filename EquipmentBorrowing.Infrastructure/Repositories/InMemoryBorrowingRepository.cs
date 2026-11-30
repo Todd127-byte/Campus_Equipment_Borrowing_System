@@ -11,11 +11,16 @@ public sealed class InMemoryBorrowingRepository : IBorrowingRepository
     private readonly IStudentRepository _studentRepository;
     private readonly IEquipmentRepository _equipmentRepository;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private readonly TimeProvider _timeProvider;
 
-    public InMemoryBorrowingRepository(IStudentRepository? studentRepository = null, IEquipmentRepository? equipmentRepository = null)
+    public InMemoryBorrowingRepository(
+        IStudentRepository? studentRepository = null,
+        IEquipmentRepository? equipmentRepository = null,
+        TimeProvider? timeProvider = null)
     {
         _studentRepository = studentRepository ?? new InMemoryStudentRepository();
         _equipmentRepository = equipmentRepository ?? new InMemoryEquipmentRepository();
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<IReadOnlyList<ActiveBorrowingSummary>> GetActiveSummariesAsync(CancellationToken cancellationToken = default)
@@ -127,7 +132,7 @@ public sealed class InMemoryBorrowingRepository : IBorrowingRepository
             }
 
             var batchId = Guid.NewGuid();
-            var checkoutTime = BorrowingRules.LocalToday;
+            var checkoutTime = BorrowingRules.GetLocalToday(_timeProvider);
             var expected = BorrowingRules.NormalizeLocalCalendarDate(expectedReturnDate);
             if (expected <= checkoutTime)
             {

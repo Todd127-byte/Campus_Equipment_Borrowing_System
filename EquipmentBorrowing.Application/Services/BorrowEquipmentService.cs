@@ -7,7 +7,8 @@ namespace EquipmentBorrowing.Application.Services;
 public sealed class BorrowEquipmentService(
     IStudentRepository studentRepository,
     IEquipmentRepository equipmentRepository,
-    IBorrowingRepository borrowingRepository)
+    IBorrowingRepository borrowingRepository,
+    TimeProvider? timeProvider = null)
 {
     public async Task<Guid> BorrowEquipmentAsync(
         int studentId,
@@ -33,7 +34,7 @@ public sealed class BorrowEquipmentService(
         bool multiple,
         CancellationToken cancellationToken)
     {
-        if (!BorrowingRules.IsExpectedReturnDateValid(expectedReturnDate))
+        if (!BorrowingRules.IsExpectedReturnDateValid(expectedReturnDate, timeProvider ?? TimeProvider.System))
         {
             throw new RequestValidationException("Expected return date must be after today.");
         }

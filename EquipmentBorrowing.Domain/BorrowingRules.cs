@@ -11,8 +11,14 @@ public static class BorrowingRules
     public static DateTime NormalizeLocalCalendarDate(DateTime value) =>
         DateTime.SpecifyKind(value.Date, DateTimeKind.Utc);
 
-    public static DateTime LocalToday => NormalizeLocalCalendarDate(DateTime.Today);
+    public static DateTime LocalToday => GetLocalToday(TimeProvider.System);
+
+    public static DateTime GetLocalToday(TimeProvider timeProvider) =>
+        NormalizeLocalCalendarDate(timeProvider.GetLocalNow().DateTime);
 
     public static bool IsExpectedReturnDateValid(DateTime expectedReturnDate) =>
-        expectedReturnDate.Date > DateTime.Today;
+        IsExpectedReturnDateValid(expectedReturnDate, TimeProvider.System);
+
+    public static bool IsExpectedReturnDateValid(DateTime expectedReturnDate, TimeProvider timeProvider) =>
+        expectedReturnDate.Date > timeProvider.GetLocalNow().Date;
 }

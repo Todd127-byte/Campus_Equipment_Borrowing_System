@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\EquipmentBorrowing.Domain\EquipmentBorrowing.Domain.csproj" />
     <ProjectReference Include="..\EquipmentBorrowing.Application\EquipmentBorrowing.Application.csproj" />
+    <ProjectReference Include="..\EquipmentBorrowing.Desktop\EquipmentBorrowing.Desktop.csproj" />
     <ProjectReference Include="..\EquipmentBorrowing.Api\EquipmentBorrowing.Api.csproj" />
     <ProjectReference Include="..\EquipmentBorrowing.Contracts\EquipmentBorrowing.Contracts.csproj" />
     <ProjectReference Include="..\EquipmentBorrowing.Infrastructure\EquipmentBorrowing.Infrastructure.csproj" />

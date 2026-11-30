@@ -16,6 +16,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 builder.Services.AddDbContextFactory<EquipmentBorrowingDbContext>(options =>
     options.UseNpgsql(DatabasePaths.GetConnectionString(builder.Configuration)));
+builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddScoped<IStudentRepository, EfStudentRepository>();
 builder.Services.AddScoped<IEquipmentRepository, EfEquipmentRepository>();

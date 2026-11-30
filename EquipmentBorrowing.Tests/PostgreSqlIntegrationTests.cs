@@ -1,8 +1,10 @@
 using EquipmentBorrowing.Application.Models;
+using EquipmentBorrowing.Application.Exceptions;
 using EquipmentBorrowing.Application.Services;
 using EquipmentBorrowing.Domain;
 using EquipmentBorrowing.Infrastructure.Persistence;
 using EquipmentBorrowing.Infrastructure.Repositories;
+using EquipmentBorrowing.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -234,9 +236,9 @@ public sealed class PostgreSqlIntegrationTests
         var firstEquipmentId = await equipmentManagement.RegisterAsync("EQ-601", "Camera Kit", "First description");
         var secondEquipmentId = await equipmentManagement.RegisterAsync("EQ-602", "Audio Kit", "Second description");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => studentManagement.RegisterAsync(
+        await Assert.ThrowsAsync<BusinessRuleConflictException>(() => studentManagement.RegisterAsync(
             " s-600 ", "Duplicate", null));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => equipmentManagement.RegisterAsync(
+        await Assert.ThrowsAsync<BusinessRuleConflictException>(() => equipmentManagement.RegisterAsync(
             " eq-601 ", "Duplicate", null));
         Assert.True((await equipment.GetByIdAsync(firstEquipmentId))!.IsAvailable);
 
@@ -244,7 +246,7 @@ public sealed class PostgreSqlIntegrationTests
         var firstBorrowingId = Assert.Single(await borrowings.GetStudentHistoryAsync(studentId)).BorrowingId;
         await studentManagement.SetEligibilityAsync(studentId, false);
         await studentManagement.SetEligibilityAsync(studentId, false);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => checkout.BorrowEquipmentAsync(
+        await Assert.ThrowsAsync<BusinessRuleConflictException>(() => checkout.BorrowEquipmentAsync(
             studentId, secondEquipmentId, FutureDate().AddDays(10)));
         await new ReturnEquipmentService(borrowings).ReturnEquipmentAsync(firstBorrowingId);
         await studentManagement.UpdateAsync(studentId, "S-600", "Updated Staff Member", null);
@@ -273,7 +275,7 @@ public sealed class PostgreSqlIntegrationTests
         Assert.Single(await borrowings.GetEquipmentHistoryAsync(firstEquipmentId));
         Assert.Equal(2, (await borrowings.SearchAsync(new BorrowingSearchCriteria("UPDATED STAFF", BorrowingStatusFilter.All))).Count);
         Assert.Single(await borrowings.SearchAsync(new BorrowingSearchCriteria("camera kit", BorrowingStatusFilter.Returned)));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReturnEquipmentService(borrowings)
+        await Assert.ThrowsAsync<BusinessRuleConflictException>(() => new ReturnEquipmentService(borrowings)
             .ReturnEquipmentAsync(firstBorrowingId));
 
         await using var reopened = await factory.CreateDbContextAsync();
@@ -297,59 +299,4 @@ public sealed class PostgreSqlIntegrationTests
 
     private static DateTime FutureDate() => DateTime.Today.AddDays(10);
 
-    private sealed class PostgreSqlTestDatabase : IAsyncDisposable
-    {
-        private readonly string _adminConnectionString;
-        public string SchemaConnectionString { get; }
-
-        private PostgreSqlTestDatabase(string adminConnectionString, string schemaConnectionString)
-        {
-            _adminConnectionString = adminConnectionString;
-            SchemaConnectionString = schemaConnectionString;
-        }
-
-        public static async Task<PostgreSqlTestDatabase> CreateAsync()
-        {
-            var baseConnectionString = Environment.GetEnvironmentVariable("EQUIPMENT_BORROWING_TEST_CONNECTION_STRING")!;
-            var schema = $"equipment_borrowing_test_{Guid.NewGuid():N}";
-            await using var connection = new NpgsqlConnection(baseConnectionString);
-            await connection.OpenAsync();
-            await using (var command = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", connection))
-            {
-                await command.ExecuteNonQueryAsync();
-            }
-
-            var schemaConnectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
-            {
-                SearchPath = schema
-            }.ConnectionString;
-            return new PostgreSqlTestDatabase(baseConnectionString, schemaConnectionString);
-        }
-
-        public IDbContextFactory<EquipmentBorrowingDbContext> CreateFactory() =>
-            new TestDbContextFactory(new DbContextOptionsBuilder<EquipmentBorrowingDbContext>()
-                .UseNpgsql(SchemaConnectionString)
-                .Options);
-
-        public async ValueTask DisposeAsync()
-        {
-            await using var connection = new NpgsqlConnection(_adminConnectionString);
-            await connection.OpenAsync();
-            var schema = new NpgsqlConnectionStringBuilder(SchemaConnectionString).SearchPath;
-            await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE", connection);
-            await command.ExecuteNonQueryAsync();
-        }
-    }
-
-    private sealed class TestDbContextFactory(DbContextOptions<EquipmentBorrowingDbContext> options)
-        : IDbContextFactory<EquipmentBorrowingDbContext>
-    {
-        public EquipmentBorrowingDbContext CreateDbContext() => new(options);
-
-        public Task<EquipmentBorrowingDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(CreateDbContext());
-        }
-    }
 }
